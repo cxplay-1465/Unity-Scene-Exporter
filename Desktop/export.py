@@ -50,6 +50,26 @@ def material_for(part):
     return material
 
 
+def create_light(name, light):
+    kind = ("SPOT", "SUN", "POINT", "AREA", "AREA")[light["kind"]]
+    data = bpy.data.lights.new(name, kind)
+    data.color = vector(light["color"])
+    data.energy = light["intensity"] * (1 if kind == "SUN" else 10)
+    if kind != "SUN":
+        data.use_custom_distance = True
+        data.cutoff_distance = max(0.01, light["range"])
+    if kind == "SPOT":
+        from math import radians
+        data.spot_size = radians(light["angle"])
+        data.spot_blend = max(0, 1 - light["innerAngle"] / max(0.01, light["angle"]))
+    lamp = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(lamp)
+    lamp.hide_render = lamp.hide_viewport = not light["enabled"]
+    # Unity's local +Z becomes Blender +Y. Blender lights point along local -Z.
+    lamp.rotation_euler.x = 1.57079632679
+    return lamp
+
+
 def create_object(node):
     if not node["vertices"]:
         obj = bpy.data.objects.new(node["name"], None)
@@ -179,6 +199,9 @@ for node in json.loads(source.read_text(encoding="utf-8-sig"))["nodes"]:
     obj.rotation_mode = "QUATERNION"
     obj.rotation_quaternion = orientation
     obj.scale = scale
+    if node.get("light"):
+        lamp = create_light(node["name"] + "_Light", node["light"])
+        lamp.parent = obj
     if node.get("bones"):
         skinned.append((obj, node))
     parents.append((obj, Matrix.Identity(4)))
@@ -193,7 +216,7 @@ for image in images.values():
 
 bpy.ops.export_scene.fbx(
     filepath=str(output.with_name(output.name + ".fbx")),
-    object_types={"EMPTY", "MESH", "ARMATURE"},
+    object_types={"EMPTY", "MESH", "ARMATURE", "LIGHT"},
     add_leaf_bones=False,
     bake_anim=False,
     path_mode="RELATIVE",
@@ -202,6 +225,8 @@ for image in images.values():
     image.pack()
     image.filepath = "//" + Path(image.filepath).relative_to(output.parent).as_posix()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_name(output.name + ".blend")), relative_remap=False)
+
+
 
 
 

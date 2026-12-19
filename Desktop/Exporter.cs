@@ -92,7 +92,7 @@ internal static class Exporter
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
                 : null;
-            nodes.Add(new {name=n.Name,parent,bones,weights,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
+            nodes.Add(new {name=n.Name,parent,bones,weights,light=n.Light,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],normals=Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
@@ -117,6 +117,8 @@ internal static class Exporter
         finally { temp.Delete(true); }
     }
 }
+
+
 
 
 

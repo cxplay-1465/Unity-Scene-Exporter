@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     double yaw=.65, pitch=.3, distance=10;
     Point3D center;
     Point last;
-    bool lit, busy;
+    bool busy;
     bool fly=true;
     double speed=5;
     readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
@@ -174,7 +174,7 @@ public partial class MainWindow : Window
             Filter(this,null);
             View.SetScene(scene);
             if(!append || scene.Meshes==data.Meshes) Fit(this,e);
-            Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
+            Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
         }
         catch (Exception ex) { Status.Text=ex.Message; }
         finally { Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
@@ -184,7 +184,7 @@ public partial class MainWindow : Window
     {
         public override string ToString()=>Name;
     }
-    readonly List<AssetRow>[] catalogs=[[],[],[],[],[]];
+    readonly List<AssetRow>[] catalogs=[[],[],[],[],[],[]];
 
     void IndexAssets()
     {
@@ -194,6 +194,7 @@ public partial class MainWindow : Window
         {
             if(node.Geometry is Geometry g && seen.Add(g))
                 catalogs[1].Add(new AssetRow(g.Name,node));
+            if(node.Light is SceneLight lamp) catalogs[5].Add(new AssetRow($"{lamp.Kind} · {node.Name}",node));
             if(node.Audio is Clip clip && seen.Add(clip))
                 catalogs[4].Add(new AssetRow(clip.Name,node));
             foreach(var surface in node.Materials)
@@ -277,6 +278,14 @@ public partial class MainWindow : Window
             Label(g.Name,true);
             Label($"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Length} подмешей");
         }
+        if (node.Light is SceneLight light)
+        {
+            Label($"Light · {light.Kind}",true);
+            Label(light.Enabled && node.ActiveInHierarchy ? "Включён" : "Выключен");
+            Label($"RGB {light.Color:G3}\nИнтенсивность {light.Intensity:G4}");
+            if(light.Kind!=LightKind.Directional) Label($"Радиус {light.Range:G4}");
+            if(light.Kind==LightKind.Spot) Label($"Конус {light.InnerAngle:G4}° – {light.Angle:G4}°");
+        }
         if (node.Components.Contains(137))
             Label($"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}");
         if (node.Components.Contains(82))
@@ -325,8 +334,15 @@ public partial class MainWindow : Window
 
     void Lighting(object sender,RoutedEventArgs e)
     {
-        View.Lit=lit=!lit;
-        Mode.Content=lit?"Lit":"Unlit";
+        View.Mode=(Shading)(((int)View.Mode+1)%3);
+        Mode.Content=View.Mode.ToString();
+        ExposurePanel.Visibility=View.Mode==Shading.Scene?Visibility.Visible:Visibility.Collapsed;
+        View.Invalidate();
+    }
+
+    void ExposureChanged(object sender,RoutedPropertyChangedEventArgs<double> e)
+    {
+        View.Exposure=(float)e.NewValue;
         View.Invalidate();
     }
 
@@ -446,5 +462,7 @@ public partial class MainWindow : Window
         finally { busy=false; Actions.IsEnabled=selected!=null; }
     }
 }
+
+
 
 

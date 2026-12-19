@@ -132,6 +132,9 @@ internal sealed class Node
     public long Id, Transform, Parent;
     public string Name = "";
     public bool Active = true;
+    public bool ActiveInHierarchy = true;
+    public Quaternion WorldRotation = Quaternion.Identity;
+    public SceneLight? Light;
     public bool Visible;
     public Reference Mesh;
     public long[] Bones = [];
@@ -189,9 +192,14 @@ internal sealed class SceneData
             {
                 if (component.File != 0 || !file.Entries.TryGetValue(component.Id, out var item)) continue;
                 node.Components.Add(item.Type);
-                if (item.Type is not (4 or 224 or 33 or 23 or 137 or 82)) continue;
+                if (item.Type is not (4 or 224 or 33 or 23 or 137 or 82 or 108)) continue;
                 using var cr = file.Object(item);
                 AssetFile.Pointer(cr);
+                if (item.Type == 108)
+                {
+                    node.Light = SceneLight.Read(cr,file.Unity6);
+                    continue;
+                }
                 if (item.Type == 33) { node.Mesh = AssetFile.Pointer(cr); continue; }
                 if (item.Type == 82)
                 {
@@ -270,7 +278,7 @@ internal sealed class SceneData
                 if (geo != null) result.Meshes++; else result.MeshErrors++;
             }
         }
-        foreach (var root in result.Roots) SetWorld(root, Matrix4x4.Identity, 0);
+        foreach (var root in result.Roots) SetWorld(root, Matrix4x4.Identity, Quaternion.Identity, true, 0);
         // Static batching stores world-space vertices shared by many renderers.
         foreach (var node in nodes.Values.Where(n=>n.PartCount>0))
         {
@@ -340,12 +348,14 @@ internal sealed class SceneData
         return result;
     }
 
-    static void SetWorld(Node node, Matrix4x4 parent, int depth)
+    static void SetWorld(Node node, Matrix4x4 parent, Quaternion rotation, bool active, int depth)
     {
         if (depth > 256) throw new InvalidDataException("Hierarchy is too deep.");
+        node.ActiveInHierarchy = active && node.Active;
+        node.WorldRotation = rotation * node.Rotation;
         node.World = Matrix4x4.CreateScale(node.Scale) * Matrix4x4.CreateFromQuaternion(node.Rotation)
             * Matrix4x4.CreateTranslation(node.Position) * parent;
-        foreach (var child in node.Children) SetWorld(child, node.World, depth + 1);
+        foreach (var child in node.Children) SetWorld(child, node.World, node.WorldRotation, node.ActiveInHierarchy, depth + 1);
     }
 
     static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)
@@ -546,6 +556,8 @@ internal sealed class SceneData
         return Array.Empty<byte>();
     }
 }
+
+
 
 
 

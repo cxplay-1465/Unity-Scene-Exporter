@@ -32,6 +32,32 @@ internal sealed class SceneView : GLControl
         uniform sampler2D diffuse;
         uniform int pick;
         uniform int lit;
+        uniform int lightCount;
+        uniform vec4 lights[24];
+        uniform float exposure;
+
+        vec3 illumination(vec3 normal) {
+            vec3 result=vec3(0.055);
+            for(int i=0;i<lightCount;i++) {
+                vec4 pos=lights[3*i];
+                vec4 axis=lights[3*i+1];
+                vec4 radiance=lights[3*i+2];
+                vec3 toward=-axis.xyz;
+                float attenuation=1.0;
+                if(pos.w>0.0) {
+                    vec3 delta=pos.xyz-world;
+                    float dist2=max(dot(delta,delta),0.00001);
+                    float ratio=dist2/(pos.w*pos.w);
+                    if(ratio>=1.0) continue;
+                    toward=delta*inversesqrt(dist2);
+                    attenuation=(1.0-ratio)*(1.0-ratio)/(1.0+25.0*ratio);
+                    if(axis.w>-1.5)
+                        attenuation*=smoothstep(axis.w,max(axis.w+0.0001,radiance.w),dot(-toward,axis.xyz));
+                }
+                result+=radiance.rgb*attenuation*max(0.0,dot(normal,toward));
+            }
+            return result;
+        }
         void main() {
             vec4 base=texture(diffuse,tex);
             if(base.a<0.03) discard;
@@ -43,6 +69,11 @@ internal sealed class SceneView : GLControl
                 vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
                 base.rgb*=0.4+0.6*max(0.0,dot(normal,normalize(vec3(1,2,1))));
             }
+            if(lit==2) {
+                vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+                vec3 hdr=pow(base.rgb,vec3(2.2))*illumination(normal)*exposure;
+                base.rgb=pow(max(vec3(0),hdr/(1.0+hdr)),vec3(1.0/2.2));
+            }
             color=base;
         }
         """;
@@ -50,6 +81,7 @@ internal sealed class SceneView : GLControl
     sealed record Part(Node Owner,int Start,int Count,int Texture,Vector3 Center,float Radius)
     {
         public float Depth;
+        public float[] Lights=[];
     }
 
     readonly List<Part> solid=new(), alpha=new(), sorted=new();
@@ -59,7 +91,11 @@ internal sealed class SceneView : GLControl
     readonly HashSet<Node> hidden=new();
     HashSet<Node>? isolated;
     int program,vao,vbo,ebo,white,matrixLocation,pickLocation,lightLocation;
-    public bool Lit;
+    int countLocation,lightsLocation,exposureLocation;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Shading Mode { get; set; }
+    public float Exposure;
+    public int ActiveLights {get; private set;}
     public int Drawn {get; private set;}
     public string Device => GL.GetString(StringName.Renderer);
     public PerspectiveCamera Camera {get;}=new() {FieldOfView=65,NearPlaneDistance=.015,FarPlaneDistance=50000};
@@ -89,6 +125,9 @@ internal sealed class SceneView : GLControl
         matrixLocation=GL.GetUniformLocation(program,"viewProjection");
         pickLocation=GL.GetUniformLocation(program,"pick");
         lightLocation=GL.GetUniformLocation(program,"lit");
+        countLocation=GL.GetUniformLocation(program,"lightCount");
+        lightsLocation=GL.GetUniformLocation(program,"lights[0]");
+        exposureLocation=GL.GetUniformLocation(program,"exposure");
         vao=GL.GenVertexArray();
         GL.BindVertexArray(vao);
         vbo=GL.GenBuffer();
@@ -138,7 +177,10 @@ internal sealed class SceneView : GLControl
         hidden.Clear();
         isolated=null;
         Invalidate();
+        ActiveLights=0;
         if(scene==null) return;
+        var lamps=Lamp.Collect(scene);
+        ActiveLights=lamps.Length;
         var vertices=new List<float>();
         var indices=new List<int>();
         foreach(var node in scene.Roots.SelectMany(root=>root.Walk()))
@@ -176,7 +218,9 @@ internal sealed class SceneView : GLControl
                 box.Union(new Point3D(min.X,min.Y,min.Z));
                 box.Union(new Point3D(max.X,max.Y,max.Z));
                 var list=surface?.Transparent==true?alpha:solid;
-                list.Add(new Part(node,start,indices.Count-start,Texture(surface?.Preview),(min+max)/2,(max-min).Length()/2));
+                var part=new Part(node,start,indices.Count-start,Texture(surface?.Preview),(min+max)/2,(max-min).Length()/2);
+                part.Lights=Lamp.SelectFor(lamps,part.Center,part.Radius);
+                list.Add(part);
             }
             if(!box.IsEmpty) bounds[node]=box;
         }
@@ -240,7 +284,8 @@ internal sealed class SceneView : GLControl
         GL.UniformMatrix4(matrixLocation,1,false,new float[]{
             vp.M11,vp.M12,vp.M13,vp.M14,vp.M21,vp.M22,vp.M23,vp.M24,
             vp.M31,vp.M32,vp.M33,vp.M34,vp.M41,vp.M42,vp.M43,vp.M44});
-        GL.Uniform1(lightLocation,Lit?1:0);
+        GL.Uniform1(lightLocation,(int)Mode);
+        GL.Uniform1(exposureLocation,MathF.Pow(2,Exposure));
         GL.Uniform1(pickLocation,0);
         int bound=-1;
         Drawn=0;
@@ -260,6 +305,11 @@ internal sealed class SceneView : GLControl
             {
                 picked.Add(part.Owner);
                 GL.Uniform1(pickLocation,picked.Count);
+            }
+            if(!picking && Mode==Shading.Scene)
+            {
+                GL.Uniform1(countLocation,part.Lights.Length/12);
+                if(part.Lights.Length>0) GL.Uniform4(lightsLocation,part.Lights.Length/4,part.Lights);
             }
             GL.DrawElements(PrimitiveType.Triangles,part.Count,DrawElementsType.UnsignedInt,part.Start*4);
             Drawn++;
@@ -294,5 +344,3 @@ internal sealed class SceneView : GLControl
         base.Dispose(disposing);
     }
 }
-
-

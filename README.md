@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.2.0 night 1
+
+Cycle **Unlit → Lit → Scene** to preview lights from the loaded scenes. In Scene mode the exposure slider adjusts brightness in EV. The Lights catalog shows source parameters in Inspector. Each draw uses up to eight nearby lights. Area lights are approximated as points. No baked lightmaps, shadow maps or game post-processing are applied. Branch exports include Blender lights with approximate power conversion.
+
+В режиме **Scene** используются источники света из сцен. Ползунок меняет экспозицию, а в списке **Lights** можно выбрать источник и посмотреть его параметры. Тени и запечённое освещение пока не воспроизводятся.
+
 ## 1.1.0 preview 3
 
 Requires OpenGL 3.3 and a current graphics driver. Mesh data and textures are kept on the GPU. Use **Добавлять** to load additional levels in world coordinates. The left dropdown lists meshes, materials, textures and audio referenced by loaded scenes. Selecting an asset opens its first owner. In the viewport use H to hide a branch, / to isolate and Alt+H to restore visibility. These controls affect the preview only.
@@ -63,6 +69,8 @@ For bug reports, include the viewer version, Unity build version, level number, 
 ## License
 
 GNU GPL version 3 only (`GPL-3.0-only`). See [LICENSE](LICENSE). Third-party libraries retain their own licenses. The distribution contains no game assets.
+
+
 
 
 
