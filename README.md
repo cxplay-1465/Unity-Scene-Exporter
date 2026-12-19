@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.1.0 preview 3
+
+Requires OpenGL 3.3 and a current graphics driver. Mesh data and textures are kept on the GPU. Use **Добавлять** to load additional levels in world coordinates. The left dropdown lists meshes, materials, textures and audio referenced by loaded scenes. Selecting an asset opens its first owner. In the viewport use H to hide a branch, / to isolate and Alt+H to restore visibility. These controls affect the preview only.
+
+**Риг · поза сцены** exports one editable armature per shared skeleton using the scene pose as its rest pose. Bone orientations and lengths are reconstructed. Unsupported meshes fall back to static export.
+
 ## Quick start
 
 1. Install the **.NET 10 Desktop Runtime** for Windows x64. For exports, install Blender (tested with 5.3.1). [Download .NET](https://dotnet.microsoft.com/download/dotnet/10.0) · [Download Blender](https://www.blender.org/download/)
@@ -27,7 +33,7 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 
 Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
 
-The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. Skinned meshes export as static geometry with the scene pose baked where supported. Rig editing, animation, Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
+The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. By default skinned meshes export as static geometry with the scene pose baked where supported. Animation clips, blend shapes, Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
 
 ## Build from source
 
@@ -51,8 +57,13 @@ For bug reports, include the viewer version, Unity build version, level number, 
 - Выберите объект мышью или через **Scene Hierarchy**. Клавиша **F** приближает камеру. Для поиска источников звука введите `AudioSource`.
 - ПКМ управляет обзором, СКМ сдвигает камеру. В полёте используйте WASD, Q/E для высоты и Shift для ускорения. Колесо меняет скорость полёта или расстояние на орбите.
 - В **Inspector** можно посмотреть материалы, текстуры и параметры. Потяните за левый край панели, чтобы изменить ширину.
-- **Экспорт меша** сохраняет одну модель. **Экспорт ветки** помещает корень в начало координат и сохраняет локальные трансформации потомков. Результат появится в `Exported/<Game_Data>/Meshes/` рядом с программой. Скелетные модели экспортируются в статической позе без редактируемых костей и весов.
+- **Экспорт меша** сохраняет одну модель. **Экспорт ветки** помещает корень в начало координат и сохраняет локальные трансформации потомков. Результат появится в `Exported/<Game_Data>/Meshes/` рядом с программой. Включите «Риг · поза сцены» для экспорта общей арматуры для мешей одного скелета. Исходной позой служит поза сцены.
+- Нужна поддержка OpenGL 3.3. Флажок «Добавлять» позволяет совместить уровни. В списке слева доступны ресурсы загруженных сцен. В окне просмотра H скрывает ветку, / изолирует, Alt+H возвращает видимость.
 
 ## License
 
 GNU GPL version 3 only (`GPL-3.0-only`). See [LICENSE](LICENSE). Third-party libraries retain their own licenses. The distribution contains no game assets.
+
+
+
+

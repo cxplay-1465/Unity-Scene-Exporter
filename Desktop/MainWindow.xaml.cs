@@ -10,13 +10,14 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using Microsoft.Win32;
+using Forms=System.Windows.Forms;
 
 namespace UnitySceneExporter;
 
 public partial class MainWindow : Window
 {
-    readonly PerspectiveCamera camera = new() { FieldOfView=65, NearPlaneDistance=.015, FarPlaneDistance=50000 };
-    readonly Dictionary<Model3D,Node> owners = new();
+    readonly SceneView View=new();
+    PerspectiveCamera camera=>View.Camera;
     readonly Dictionary<Node,TreeViewItem> rows = new();
     readonly MediaPlayer player = new();
     readonly string cache = Directory.CreateTempSubdirectory("SceneAudio").FullName;
@@ -30,10 +31,7 @@ public partial class MainWindow : Window
     bool fly=true;
     double speed=5;
     readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
-    readonly List<GeometryModel3D> alpha=new();
-    readonly Model3DGroup transparent=new();
-    readonly System.Windows.Threading.DispatcherTimer sortTimer=new() { Interval=TimeSpan.FromMilliseconds(100) };
-    bool sortPending;
+    readonly System.Windows.Threading.DispatcherTimer movement=new() { Interval=TimeSpan.FromMilliseconds(16) };
 
     void ResizeInspector(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
         => Inspector.Width=Math.Clamp(Inspector.ActualWidth-e.HorizontalChange,240,Math.Max(240,ActualWidth-570));
@@ -44,16 +42,16 @@ public partial class MainWindow : Window
         Navigation.Content=fly?"Полёт":"Орбита";
         Hint.Text=fly?"ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость"
             :"ЛКМ  выбор   ·   ПКМ  вращение   ·   СКМ  сдвиг   ·   Колесо  масштаб";
-        Canvas3D.Focus();
+        View.Focus();
     }
 
     void Tick(object? sender,EventArgs e)
     {
         double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
         clock.Restart();
-        if (!fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen) return;
+        if (!fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
-        var right=Vector3D.CrossProduct(camera.LookDirection,camera.UpDirection);
+        var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
         var motion=camera.LookDirection*Axis(Key.W,Key.S)+right*Axis(Key.D,Key.A)+camera.UpDirection*Axis(Key.E,Key.Q);
         if (motion.LengthSquared==0) return;
@@ -62,28 +60,24 @@ public partial class MainWindow : Window
         UpdateCamera();
     }
 
-    void SortTransparent()
-    {
-        sortPending=false;
-        if (alpha.Count==0) return;
-        double Depth(GeometryModel3D model)
-        {
-            var b=model.Bounds;
-            var middle=new Point3D(b.X+b.SizeX/2,b.Y+b.SizeY/2,b.Z+b.SizeZ/2);
-            return Vector3D.DotProduct(middle-camera.Position,camera.LookDirection);
-        }
-        transparent.Children.Clear();
-        foreach (var model in alpha.OrderByDescending(Depth)) transparent.Children.Add(model);
-    }
-
     public MainWindow(string? path)
     {
         InitializeComponent();
-        View.Camera=camera;
-        CompositionTarget.Rendering+=Tick;
-        sortTimer.Tick+=(_,_)=> { if (sortPending) SortTransparent(); };
-        sortTimer.Start();
-        Closed+=(_,_)=> { CompositionTarget.Rendering-=Tick; sortTimer.Stop(); };
+        Host.Child=View;
+        View.MouseDown+=Down;
+        View.MouseMove+=MoveView;
+        View.MouseWheel+=Zoom;
+        View.MouseUp+=(_,_)=>View.Capture=false;
+        View.KeyDown+=(_,e)=>{
+            if (selected==null) return;
+            if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
+            if (e.KeyCode==Forms.Keys.H && e.Alt) View.Restore();
+            else if (e.KeyCode==Forms.Keys.H) View.Hide(selected);
+            if (e.KeyCode is Forms.Keys.Divide or Forms.Keys.OemQuestion) View.Isolate(selected);
+        };
+        movement.Tick+=Tick;
+        movement.Start();
+        Closed+=(_,_)=> { movement.Stop(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
         PreviewKeyDown += (_,e)=> { if (e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
@@ -97,6 +91,31 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog()==true) Open(dialog.FolderName);
     }
 
+    sealed record Level(string File,string? Title)
+    {
+        public override string ToString()=>Title==null?File:$"{File} · {Title}";
+    }
+
+    readonly Dictionary<Node,Node> parents=new();
+    readonly HashSet<string> loaded=new();
+    static string[] SceneNames(string folder)
+    {
+        try
+        {
+            using var file=new AssetFile(Path.Combine(folder,"globalgamemanagers"));
+            var entry=file.Entries.Values.First(e=>e.Type==141);
+            using var reader=file.Object(entry);
+            var titles=new string[AssetFile.Count(reader,100000)];
+            for(int i=0;i<titles.Length;i++)
+                titles[i]=Path.GetFileNameWithoutExtension(AssetFile.String(reader));
+            return titles;
+        }
+        catch(Exception ex) when(ex is IOException or InvalidOperationException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+        {
+            return [];
+        }
+    }
+
     void Open(string path)
     {
         try
@@ -104,9 +123,11 @@ public partial class MainWindow : Window
             var names=Directory.EnumerateFiles(path,"level*").Select(Path.GetFileName)
                 .Where(n=>n!=null && int.TryParse(n.AsSpan(5),out _)).OrderBy(n=>int.Parse(n![5..])).ToList();
             if (names.Count==0) throw new InvalidDataException("В папке нет файлов levelN.");
+            Additive.IsChecked=false;
+            var titles=SceneNames(path);
             folder=path;
             Game.Text=Path.GetFileName(path);
-            Scenes.ItemsSource=names;
+            Scenes.ItemsSource=names.Select(n=>new Level(n!,titles.ElementAtOrDefault(int.Parse(n![5..])))).ToArray();
             Scenes.SelectedIndex=0;
         }
         catch (Exception ex) { Status.Text=ex.Message; }
@@ -114,36 +135,100 @@ public partial class MainWindow : Window
 
     async void LoadScene(object sender,SelectionChangedEventArgs e)
     {
-        if (Scenes.SelectedItem is not string level) return;
-        Browse.IsEnabled=Scenes.IsEnabled=false;
+        if (Scenes.SelectedItem is not Level level) return;
+        bool append=Additive.IsChecked==true && scene!=null;
+        if(append && loaded.Contains(level.File)) return;
+        Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=false;
         player.Close();
         Actions.IsEnabled=false;
-        selected=null;
-        scene=null;
-        Search.Clear();
-        Tree.Items.Clear();
-        rows.Clear();
-        Details.Children.Clear();
-        owners.Clear();
-        alpha.Clear();
-        transparent.Children.Clear();
-        Visual.Content=null;
         Status.Text="Загрузка "+level+"…";
         try
         {
-            scene=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level)));
+            if(!append)
+            {
+                scene=null;
+                loaded.Clear();
+                parents.Clear();
+                Assets.ItemsSource=null;
+                IndexAssets();
+                Tree.Items.Clear();
+                rows.Clear();
+                View.SetScene(null);
+            }
+            selected=null;
+            Details.Children.Clear();
+            Search.Clear();
+            var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File)));
+            if(View.IsDisposed) return;
+            scene??=new SceneData { Version=data.Version };
+            var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
+            container.Children.AddRange(data.Roots);
+            scene.Roots.Add(container);
+            scene.Meshes+=data.Meshes;
+            scene.MeshErrors+=data.MeshErrors;
+            if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
+            loaded.Add(level.File);
+            foreach(var node in container.Walk())
+                foreach(var child in node.Children) parents[child]=node;
+            IndexAssets();
             Filter(this,null);
-            Render();
-            Fit(this,e);
-            Status.Text=$"Unity {scene.Version}    ·    {rows.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
+            View.SetScene(scene);
+            if(!append || scene.Meshes==data.Meshes) Fit(this,e);
+            Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
         }
         catch (Exception ex) { Status.Text=ex.Message; }
-        finally { Browse.IsEnabled=Scenes.IsEnabled=true; }
+        finally { Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
+    }
+
+    sealed record AssetRow(string Name,Node Owner)
+    {
+        public override string ToString()=>Name;
+    }
+    readonly List<AssetRow>[] catalogs=[[],[],[],[],[]];
+
+    void IndexAssets()
+    {
+        foreach(var list in catalogs) list.Clear();
+        var seen=new HashSet<object>();
+        foreach(var node in parents.Keys)
+        {
+            if(node.Geometry is Geometry g && seen.Add(g))
+                catalogs[1].Add(new AssetRow(g.Name,node));
+            if(node.Audio is Clip clip && seen.Add(clip))
+                catalogs[4].Add(new AssetRow(clip.Name,node));
+            foreach(var surface in node.Materials)
+            {
+                if(!seen.Add(surface)) continue;
+                catalogs[2].Add(new AssetRow(surface.Name,node));
+                foreach(var map in surface.Maps)
+                    if(seen.Add((map.Path,map.Start))) catalogs[3].Add(new AssetRow(map.Name,node));
+            }
+        }
+        foreach(var list in catalogs) list.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
+    }
+
+    void CatalogChanged(object sender,SelectionChangedEventArgs e)
+    {
+        if(Tree==null) return;
+        Assets.Visibility=Catalog.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;
+        Tree.Visibility=Catalog.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
+        Search.Clear();
+        Filter(this,null);
+    }
+
+    void AssetSelected(object sender,SelectionChangedEventArgs e)
+    {
+        if(Assets.SelectedItem is AssetRow row) Inspect(row.Owner);
     }
 
     void Filter(object sender,TextChangedEventArgs? e)
     {
         if (scene==null) return;
+        if(Catalog.SelectedIndex>0)
+        {
+            Assets.ItemsSource=catalogs[Catalog.SelectedIndex].Where(a=>a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
+            return;
+        }
         Tree.Items.Clear();
         rows.Clear();
         void Add(Node node,ItemsControl parent)
@@ -151,8 +236,16 @@ public partial class MainWindow : Window
             var item=new TreeViewItem { Header=node.ToString(), Tag=node };
             rows[node]=item;
             parent.Items.Add(item);
-            if (Search.Text.Length==0)
-                foreach (var child in node.Children) Add(child,item);
+            if (Search.Text.Length==0 && node.Children.Count>0)
+            {
+                item.Items.Add("…");
+                item.Expanded+=(_,args)=>{
+                    if(args.OriginalSource!=item || item.Items[0] is not string) return;
+                    item.Items.Clear();
+                    foreach(var child in node.Children) Add(child,item);
+                };
+                if(!parents.ContainsKey(node)) item.IsExpanded=true;
+            }
         }
         if (Search.Text.Length==0) foreach (var root in scene.Roots) Add(root,Tree);
         else foreach (var n in scene.Roots.SelectMany(r=>r.Walk()))
@@ -176,6 +269,8 @@ public partial class MainWindow : Window
             Text=text, Margin=new Thickness(0,bold?12:3,4,3), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
             Foreground=bold?Brushes.White:Brushes.LightSteelBlue, TextWrapping=TextWrapping.Wrap });
         Label(node.Name,true);
+        var bounds=View.BoundsOf(node.Walk());
+        if (!bounds.IsEmpty) Label($"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед.");
         Label($"GameObject #{node.Id}\nPosition   {node.Position:G4}\nRotation   {node.Rotation:G4}\nScale   {node.Scale:G4}");
         if (node.Geometry is Geometry g)
         {
@@ -183,7 +278,7 @@ public partial class MainWindow : Window
             Label($"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Length} подмешей");
         }
         if (node.Components.Contains(137))
-            Label($"Skinned mesh · костей {node.Bones.Length} · экспорт статической геометрии");
+            Label($"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}");
         if (node.Components.Contains(82))
         {
             Label("AudioSource",true);
@@ -228,79 +323,22 @@ public partial class MainWindow : Window
         catch (Exception ex) { Status.Text=ex.Message; }
     }
 
-    void Render()
-    {
-        if (scene==null) return;
-        owners.Clear();
-        alpha.Clear();
-        transparent.Children.Clear();
-        var group=new Model3DGroup();
-        group.Children.Add(new AmbientLight(lit?Color.FromRgb(115,115,115):Colors.White));
-        if (lit) group.Children.Add(new DirectionalLight(Colors.White,new Vector3D(-1,-2,-1)));
-        var materials=new Dictionary<Surface,Material>();
-        var fallback=new Surface();
-        var geometry=new Dictionary<(Geometry,int),MeshGeometry3D>();
-        foreach (var n in scene.Roots.SelectMany(root=>root.Walk()))
-        {
-            if (!n.Visible || n.Geometry is not Geometry g) continue;
-            var w=n.PartCount>0?Matrix4x4.Identity:n.World;
-            var transform=new MatrixTransform3D(new Matrix3D(w.M11,w.M12,w.M13,0,w.M21,w.M22,w.M23,0,w.M31,w.M32,w.M33,0,w.M41,w.M42,w.M43,1));
-            foreach (int i in Exporter.Parts(n))
-            {
-                if (g.Parts[i].Length==0) continue;
-                if (!geometry.TryGetValue((g,i),out var mesh))
-                {
-                    mesh=new MeshGeometry3D {
-                        Positions=new Point3DCollection(g.Vertices.Select(v=>new Point3D(v.X,v.Y,v.Z))),
-                        TextureCoordinates=new PointCollection(g.UV.Select(v=>new Point(v.X,1-v.Y))),
-                        TriangleIndices=new Int32Collection(g.Parts[i]) };
-                    mesh.Freeze();
-                    geometry[(g,i)]=mesh;
-                }
-                var surface=n.Materials.ElementAtOrDefault(i-n.FirstPart)??fallback;
-                if (!materials.TryGetValue(surface,out var mat))
-                {
-                    Brush brush=Brushes.LightSlateGray;
-                    if (surface.Preview!=null && surface.Base is Map map)
-                    {
-                        var scale=map.Scale;
-                        if (scale.X==0 || scale.Y==0) scale=Vector2.One;
-                        brush=new ImageBrush(surface.Preview) { TileMode=TileMode.Tile,ViewportUnits=BrushMappingMode.Absolute,
-                            Viewport=new Rect(-map.Offset.X/scale.X,(map.Offset.Y+scale.Y-1)/scale.Y,Math.Abs(1/scale.X),Math.Abs(1/scale.Y)) };
-                    }
-                    mat=new DiffuseMaterial(brush);
-                    mat.Freeze();
-                    materials[surface]=mat;
-                }
-                var model=new GeometryModel3D(mesh,mat) { BackMaterial=mat,Transform=transform };
-                owners[model]=n;
-                model.Freeze();
-                if (surface.Transparent) alpha.Add(model);
-                else group.Children.Add(model);
-            }
-        }
-        group.Freeze();
-        SortTransparent();
-        var composite=new Model3DGroup();
-        composite.Children.Add(group);
-        composite.Children.Add(transparent);
-        Visual.Content=composite;
-    }
-
     void Lighting(object sender,RoutedEventArgs e)
     {
-        lit=!lit;
+        View.Lit=lit=!lit;
         Mode.Content=lit?"Lit":"Unlit";
-        Render();
+        View.Invalidate();
     }
+
+    void HideItem(object sender,RoutedEventArgs e) { if(selected!=null) View.Hide(selected); }
+    void Solo(object sender,RoutedEventArgs e) { if(selected!=null) View.Isolate(selected); }
+    void RestoreItems(object sender,RoutedEventArgs e)=>View.Restore();
 
     void Fit(object sender,RoutedEventArgs e) { if (scene!=null) Frame(scene.Roots.SelectMany(n=>n.Walk())); }
     void FocusSelection(object sender,RoutedEventArgs e) { if (selected!=null) Frame(selected.Walk()); }
     void Frame(IEnumerable<Node> nodes)
     {
-        var set=nodes.ToHashSet();
-        var bounds=Rect3D.Empty;
-        foreach (var pair in owners) if (set.Contains(pair.Value)) bounds.Union(pair.Key.Bounds);
+        var bounds=View.BoundsOf(nodes);
         if (bounds.IsEmpty)
         {
             var p=selected?.World.Translation??Vector3.Zero;
@@ -321,36 +359,44 @@ public partial class MainWindow : Window
         camera.Position=center+direction*distance;
         camera.LookDirection=-direction;
         camera.UpDirection=new Vector3D(0,1,0);
-        sortPending=true;
+        View.Invalidate();
     }
 
-    void Down(object sender,MouseButtonEventArgs e)
+    void Down(object? sender,Forms.MouseEventArgs e)
     {
-        Canvas3D.Focus();
-        last=e.GetPosition(View);
-        if (e.ChangedButton!=MouseButton.Left) { Mouse.Capture((IInputElement)sender); return; }
-        if (VisualTreeHelper.HitTest(View,last) is RayMeshGeometry3DHitTestResult hit && owners.TryGetValue(hit.ModelHit,out var n))
+        View.Focus();
+        last=new Point(e.X,e.Y);
+        if (e.Button!=Forms.MouseButtons.Left) { View.Capture=true; return; }
+        if (View.Pick(e.X,e.Y) is Node n)
         {
+            Catalog.SelectedIndex=0;
             if (!rows.ContainsKey(n)) Search.Clear();
+            if(!rows.ContainsKey(n))
+            {
+                var chain=new Stack<Node>();
+                for(var current=n;parents.TryGetValue(current,out var ancestor);current=ancestor)
+                    chain.Push(ancestor);
+                foreach(var parentNode in chain)
+                    if(rows.TryGetValue(parentNode,out var row)) row.IsExpanded=true;
+            }
             if (!rows.TryGetValue(n,out var item)) return;
             for (var parent=item.Parent as TreeViewItem;parent!=null;parent=parent.Parent as TreeViewItem) parent.IsExpanded=true;
             item.IsSelected=true;
             item.BringIntoView();
             Inspect(n);
-            if (e.ClickCount==2) Frame(n.Walk());
+            if (e.Clicks==2) Frame(n.Walk());
         }
     }
 
-    void Up(object sender,MouseButtonEventArgs e) => Mouse.Capture(null);
-    void MoveView(object sender,MouseEventArgs e)
+    void MoveView(object? sender,Forms.MouseEventArgs e)
     {
-        var p=e.GetPosition(View);
+        var p=new Point(e.X,e.Y);
         var delta=p-last;
         last=p;
-        if (e.RightButton==MouseButtonState.Pressed)
+        if (e.Button==Forms.MouseButtons.Right)
         {
             var eye=camera.Position;
-            yaw-=delta.X*.008;
+            yaw+=delta.X*.008;
             pitch=Math.Clamp(pitch+delta.Y*.008,-1.55,1.55);
             if (fly)
             {
@@ -358,16 +404,16 @@ public partial class MainWindow : Window
                 center=eye+camera.LookDirection*distance;
             }
         }
-        else if (e.MiddleButton==MouseButtonState.Pressed)
+        else if (e.Button==Forms.MouseButtons.Middle)
         {
-            var right=Vector3D.CrossProduct(camera.LookDirection,camera.UpDirection);
+            var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
             right.Normalize();
-            center+=(-right*delta.X+Vector3D.CrossProduct(right,camera.LookDirection)*delta.Y)*distance/Math.Max(1,View.ActualWidth);
+            center+=(-right*delta.X+Vector3D.CrossProduct(camera.LookDirection,right)*delta.Y)*distance/Math.Max(1,View.Width);
         }
         else return;
         UpdateCamera();
     }
-    void Zoom(object sender,MouseWheelEventArgs e)
+    void Zoom(object? sender,Forms.MouseEventArgs e)
     {
         if (fly)
         {
@@ -390,12 +436,15 @@ public partial class MainWindow : Window
         }
         var node=selected;
         bool branch=sender!=MeshButton;
+        bool rig=Rig.IsChecked==true;
         var target=Path.Combine(AppContext.BaseDirectory,"Exported",Path.GetFileName(folder),"Meshes");
         busy=true;
         Actions.IsEnabled=false;
         Status.Text="Экспорт "+node.Name+"…";
-        try { Status.Text=await Task.Run(()=>Exporter.Save(node,branch,target,blender)); }
+        try { Status.Text=await Task.Run(()=>Exporter.Save(node,branch,target,blender,rig)); }
         catch (Exception ex) { Status.Text=ex.Message; }
         finally { busy=false; Actions.IsEnabled=selected!=null; }
     }
 }
+
+

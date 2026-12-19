@@ -86,21 +86,106 @@ def create_object(node):
     return bpy.data.objects.new(node["name"], mesh)
 
 
+def attach_rig(parts):
+    first = parts[0][0]
+    armature = bpy.data.armatures.new(first.name + "_Rig")
+    rig = bpy.data.objects.new(armature.name, armature)
+    bpy.context.collection.objects.link(rig)
+    rig.parent = first.parent
+    rig.matrix_world = first.matrix_world.copy()
+    bpy.context.view_layer.update()
+    inverse = rig.matrix_world.inverted_safe()
+    bpy.context.view_layer.objects.active = rig
+    rig.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    edits, names, parents = {}, {}, {}
+    for obj, node in parts:
+        relative = inverse @ obj.matrix_world
+        for bone in node["bones"]:
+            key = bone["id"]
+            if key in edits:
+                continue
+            edit = armature.edit_bones.new(bone["name"])
+            edit.head = relative @ (basis @ vector(bone["position"]))
+            q = Quaternion(tuple(bone["rotation"][axis] for axis in "wxyz"))
+            rotation = relative.to_3x3() @ basis @ q.to_matrix() @ basis
+            edit.tail = edit.head + rotation.col[1].normalized() * 0.08
+            edit.align_roll(rotation.col[2])
+            edits[key] = edit
+            names[key] = edit.name
+            parents[key] = bone["parent"]
+    for key, edit in edits.items():
+        if parents[key] in edits:
+            edit.parent = edits[parents[key]]
+            length = (edit.head - edit.parent.head).length
+            if length > 0.0001:
+                edit.length = length * 0.6
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for obj, node in parts:
+        groups = {}
+        for index, row in enumerate(node["weights"]):
+            total = sum(entry["weight"] for entry in row)
+            for entry in row:
+                key = entry["bone"]
+                if key not in groups:
+                    groups[key] = obj.vertex_groups.new(name=names[key])
+                groups[key].add([index], entry["weight"] / total, "REPLACE")
+        obj.modifiers.new("Armature", "ARMATURE").object = rig
+        world = obj.matrix_world.copy()
+        obj.parent = rig
+        obj.matrix_parent_inverse = inverse
+        obj.matrix_basis = world
+    rig.select_set(False)
+
+
+def link_skeletons(parts):
+    # A mesh can bridge several previously disjoint subsets of the same skeleton.
+    groups = []
+    for obj, node in parts:
+        keys = {bone["id"] for bone in node["bones"]}
+        members = [(obj, node)]
+        remaining = []
+        for other, meshes in groups:
+            if keys.isdisjoint(other):
+                remaining.append((other, meshes))
+            else:
+                keys.update(other)
+                members.extend(meshes)
+        groups = remaining + [(keys, members)]
+    for _, meshes in groups:
+        attach_rig(meshes)
+
+
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.object.delete(use_global=False)
-objects = []
+# Keep a matrix for skipped joint transforms so attachments retain their world space.
+parents = []
+skinned = []
 for node in json.loads(source.read_text(encoding="utf-8-sig"))["nodes"]:
-    obj = create_object(node)
-    bpy.context.collection.objects.link(obj)
-    if node["parent"] >= 0:
-        obj.parent = objects[node["parent"]]
+    parent, inherited = parents[node["parent"]] if node["parent"] >= 0 else (None, Matrix.Identity(4))
     rotation = node["rotation"]
     unity_rotation = Quaternion(tuple(rotation[channel] for channel in "wxyz"))
-    obj.location = basis @ vector(node["position"])
+    location = basis @ vector(node["position"])
+    orientation = (basis @ unity_rotation.to_matrix() @ basis).to_quaternion()
+    scale = basis @ vector(node["scale"])
+    if node.get("skipJoint"):
+        parents.append((parent, inherited @ Matrix.LocRotScale(location, orientation, scale)))
+        continue
+    obj = create_object(node)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+    obj.matrix_parent_inverse = inherited
+    obj.location = location
     obj.rotation_mode = "QUATERNION"
-    obj.rotation_quaternion = (basis @ unity_rotation.to_matrix() @ basis).to_quaternion()
-    obj.scale = basis @ vector(node["scale"])
-    objects.append(obj)
+    obj.rotation_quaternion = orientation
+    obj.scale = scale
+    if node.get("bones"):
+        skinned.append((obj, node))
+    parents.append((obj, Matrix.Identity(4)))
+
+bpy.context.view_layer.update()
+link_skeletons(skinned)
+bpy.context.view_layer.update()
 
 for image in images.values():
     relative = image.filepath[2:]
@@ -108,12 +193,20 @@ for image in images.values():
 
 bpy.ops.export_scene.fbx(
     filepath=str(output.with_name(output.name + ".fbx")),
-    object_types={"EMPTY", "MESH"},
+    object_types={"EMPTY", "MESH", "ARMATURE"},
+    add_leaf_bones=False,
+    bake_anim=False,
     path_mode="RELATIVE",
 )
 for image in images.values():
     image.pack()
     image.filepath = "//" + Path(image.filepath).relative_to(output.parent).as_posix()
 bpy.ops.wm.save_as_mainfile(filepath=str(output.with_name(output.name + ".blend")), relative_remap=False)
+
+
+
+
+
+
 
 

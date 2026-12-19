@@ -31,7 +31,7 @@ internal static class Exporter
         return value.Length==0?"Object":value;
     }
 
-    public static string Save(Node root,bool branch,string directory,string blender)
+    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false)
     {
         Directory.CreateDirectory(directory);
         string name=Safe(root.Name);
@@ -54,6 +54,26 @@ internal static class Exporter
         }
 
         var nodes=new List<object>();
+        // Object identity keeps separate scenes and duplicate bone names independent.
+        var ids=new Dictionary<Node,int>();
+        int Id(Node joint)
+        {
+            if (!ids.TryGetValue(joint,out int id)) ids[joint]=id=ids.Count;
+            return id;
+        }
+        object[] Skeleton(Node mesh)
+        {
+            if (!rig || mesh.Skeleton.Length==0 || !Matrix4x4.Invert(mesh.World,out var inverse)) return [];
+            var joints=new HashSet<Node>();
+            foreach (var weighted in mesh.Skeleton)
+                for(Node? joint=weighted;joint!=null && joints.Add(joint);joint=joint.BoneParent) {}
+            return joints.Select(joint=>{
+                var local=joint.World*inverse;
+                if(!Matrix4x4.Decompose(local,out _,out var rotation,out _)) rotation=Quaternion.Identity;
+                return (object)new {id=Id(joint),name=joint.Name,parent=joint.BoneParent==null?-1:Id(joint.BoneParent),
+                    position=local.Translation,rotation};
+            }).ToArray();
+        }
         void Add(Node n,int parent)
         {
             var g=n.Geometry;
@@ -67,7 +87,12 @@ internal static class Exporter
                     scale=m?.Base?.Scale??Vector2.One,offset=m?.Base?.Offset??Vector2.Zero,
                     color=new {r=1,g=1,b=1,a=1}};
             }).ToArray();
-            nodes.Add(new {name=n.Name,parent,position=parent<0?Vector3.Zero:n.Position,
+            var bones=Skeleton(n);
+            var weights=bones.Length>0 && g!=null
+                ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
+                    .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
+                : null;
+            nodes.Add(new {name=n.Name,parent,bones,weights,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],normals=Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
@@ -92,3 +117,9 @@ internal static class Exporter
         finally { temp.Delete(true); }
     }
 }
+
+
+
+
+
+

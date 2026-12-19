@@ -136,6 +136,9 @@ internal sealed class Node
     public Reference Mesh;
     public long[] Bones = [];
     public bool Posed;
+    public bool IsBone;
+    public Node[] Skeleton=[];
+    public Node? BoneParent;
     public string Source = "";
     public Clip? Audio;
     public Surface[] Materials = [];
@@ -289,6 +292,23 @@ internal sealed class SceneData
             node.Geometry=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts);
             node.FirstPart=node.PartCount=0;
         }
+        // Weightless helper joints may belong to the same BN_ chain as a weighted bone.
+        var joints=new Queue<Node>();
+        void MarkBone(Node joint)
+        {
+            if (joint.IsBone) return;
+            joint.IsBone=true;
+            joints.Enqueue(joint);
+        }
+        foreach (var id in nodes.Values.SelectMany(n=>n.Bones))
+            if (transforms.TryGetValue(id,out var joint)) MarkBone(joint);
+        bool NamedJoint(Node n)=>n.Name.StartsWith("BN_",StringComparison.OrdinalIgnoreCase);
+        while (joints.TryDequeue(out var joint))
+        {
+            if (!NamedJoint(joint)) continue;
+            if (transforms.TryGetValue(joint.Parent,out var parent) && NamedJoint(parent)) MarkBone(parent);
+            foreach (var child in joint.Children.Where(NamedJoint)) MarkBone(child);
+        }
         foreach (var node in nodes.Values.Where(n=>n.Bones.Length>0))
         {
             if (node.Geometry is not Geometry g || g.Bind.Length!=node.Bones.Length ||
@@ -311,7 +331,12 @@ internal sealed class SceneData
             }
             node.Geometry=g with {Vertices=vertices};
             node.Posed=true;
+            if (node.Bones.Any(id=>!transforms.ContainsKey(id))) continue;
+            node.Skeleton=node.Bones.Select(id=>transforms[id]).ToArray();
         }
+        foreach(var joint in nodes.Values.Where(n=>n.IsBone))
+            if(transforms.TryGetValue(joint.Parent,out var parent) && parent.IsBone)
+                joint.BoneParent=parent;
         return result;
     }
 
@@ -521,3 +546,9 @@ internal sealed class SceneData
         return Array.Empty<byte>();
     }
 }
+
+
+
+
+
+
