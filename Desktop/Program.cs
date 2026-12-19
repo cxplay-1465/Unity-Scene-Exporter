@@ -1,0 +1,25 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace UnitySceneExporter;
+
+internal static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        if (args.Length == 2 && args[0] == "--scan")
+        {
+            var scene = SceneData.Load(args[1]);
+            var nodes = scene.Roots.SelectMany(root => root.Walk()).ToArray();
+            var materials = nodes.SelectMany(node => node.Materials).Distinct().ToArray();
+            Console.WriteLine($"{scene.Version}: {nodes.Length} objects, {scene.Meshes} mesh instances, {scene.MeshErrors} unsupported, {materials.Length} materials, {nodes.Count(n=>n.Audio!=null)} audio clips");
+            Console.WriteLine($"Audio sources {nodes.Count(n=>n.Components.Contains(82))}, preview {materials.Count(m=>m.Preview!=null)}");
+            Console.WriteLine($"Alpha: {materials.Count(m=>m.Transparent)}");
+            if (scene.MeshErrors > 0) Console.WriteLine(scene.FirstMeshError);
+            return;
+        }
+        new System.Windows.Application().Run(new MainWindow(args.FirstOrDefault()));
+    }
+}

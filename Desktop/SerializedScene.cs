@@ -1,0 +1,523 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Text;
+
+namespace UnitySceneExporter;
+
+internal readonly record struct Reference(int File, long Id);
+internal readonly record struct Entry(int Type, long Start, uint Size);
+internal sealed class AssetFile : IDisposable
+{
+    readonly BinaryReader reader;
+    public bool Unity6 => Version.StartsWith("6000.4.",StringComparison.Ordinal);
+    public string FilePath { get; }
+    public string Version { get; }
+    public Dictionary<long, Entry> Entries { get; } = new();
+    public List<string> External { get; } = new();
+
+    public AssetFile(string path)
+    {
+        FilePath = path;
+        reader = new BinaryReader(File.OpenRead(path));
+        try
+        {
+            reader.ReadUInt32();
+            reader.ReadUInt32();
+            uint format = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
+            long start = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
+            if (format < 17 || format > 22 || reader.ReadByte() != 0)
+                throw new InvalidDataException("Supported serialized file formats: 17–22, little endian.");
+            reader.BaseStream.Position += 3;
+            if (format >= 22)
+            {
+                reader.BaseStream.Position += 12;
+                start = BinaryPrimitives.ReverseEndianness(reader.ReadInt64());
+                reader.BaseStream.Position += 8;
+            }
+            Version = CString(reader);
+            reader.ReadInt32();
+            bool trees = reader.ReadBoolean();
+            var types = new int[Count(reader)];
+            for (int i = 0; i < types.Length; i++)
+            {
+                int type = types[i] = reader.ReadInt32();
+                reader.ReadByte();
+                reader.ReadInt16();
+                reader.BaseStream.Position += type == 114 ? 32 : 16;
+                if (trees)
+                {
+                    int nodes = Count(reader), strings = Count(reader, 100000000);
+                    reader.BaseStream.Position += (long)nodes * (format >= 19 ? 32 : 24) + strings;
+                    if (format >= 21) SkipArray(reader, 4);
+                }
+            }
+            int objects = Count(reader);
+            for (int i = 0; i < objects; i++)
+            {
+                Align(reader);
+                long id = reader.ReadInt64();
+                long offset = format >= 22 ? reader.ReadInt64() : reader.ReadUInt32();
+                uint bytes = reader.ReadUInt32();
+                int type = types[reader.ReadInt32()];
+                if (start + offset < 0 || start + offset + bytes > reader.BaseStream.Length)
+                    throw new InvalidDataException("Invalid object span.");
+                Entries.Add(id, new Entry(type, start + offset, bytes));
+            }
+            int scripts = Count(reader);
+            for (int i = 0; i < scripts; i++)
+            {
+                reader.ReadInt32();
+                Align(reader);
+                reader.ReadInt64();
+            }
+            int external = Count(reader);
+            for (int i = 0; i < external; i++)
+            {
+                CString(reader);
+                reader.BaseStream.Position += 20;
+                External.Add(Path.GetFileName(CString(reader).Replace('\\', '/')));
+            }
+        }
+        catch { reader.Dispose(); throw; }
+    }
+
+    public BinaryReader Object(Entry entry)
+    {
+        reader.BaseStream.Position = entry.Start;
+        if (entry.Size > 256 * 1024 * 1024) throw new InvalidDataException("Object exceeds the memory limit.");
+        return new BinaryReader(new MemoryStream(reader.ReadBytes(checked((int)entry.Size)), false));
+    }
+
+    public static string CString(BinaryReader r)
+    {
+        var bytes = new List<byte>();
+        for (int i = 0; i < 65536; i++)
+        {
+            byte value = r.ReadByte();
+            if (value == 0) return Encoding.UTF8.GetString(bytes.ToArray());
+            bytes.Add(value);
+        }
+        throw new InvalidDataException("Invalid Unity string.");
+    }
+
+    public static int Count(BinaryReader r, int max = 5000000)
+    {
+        int count = r.ReadInt32();
+        return count >= 0 && count <= max ? count : throw new InvalidDataException("Invalid Unity array size.");
+    }
+
+    public static void SkipArray(BinaryReader r, int itemSize)
+    {
+        int count = Count(r);
+        r.BaseStream.Position += (long)count * itemSize;
+    }
+    public static void Align(BinaryReader r) => r.BaseStream.Position = (r.BaseStream.Position + 3) & ~3L;
+    public static Reference Pointer(BinaryReader r) => new(r.ReadInt32(), r.ReadInt64());
+    public static Vector3 Vector(BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+    public static string String(BinaryReader r)
+    {
+        string value = Encoding.UTF8.GetString(r.ReadBytes(Count(r, 1000000)));
+        Align(r);
+        return value;
+    }
+    public void Dispose() => reader.Dispose();
+}
+
+internal sealed class Node
+{
+    public long Id, Transform, Parent;
+    public string Name = "";
+    public bool Active = true;
+    public bool Visible;
+    public Reference Mesh;
+    public long[] Bones = [];
+    public bool Posed;
+    public string Source = "";
+    public Clip? Audio;
+    public Surface[] Materials = [];
+    public int FirstPart, PartCount;
+    public IEnumerable<Node> Walk() => new[]{this}.Concat(Children.SelectMany(c=>c.Walk()));
+    public Vector3 Position, Scale = Vector3.One;
+    public Quaternion Rotation = Quaternion.Identity;
+    public Matrix4x4 World;
+    public Geometry? Geometry;
+    public List<int> Components = new();
+    public List<Node> Children = new();
+    public override string ToString() => Name + (Components.Contains(82) ? "  [Audio]" : "");
+}
+
+internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, int[][] Parts)
+{
+    public Matrix4x4[] Bind = [];
+    public (int Bone,float Weight)[][] Influences = [];
+}
+
+internal sealed class SceneData
+{
+    public List<Node> Roots { get; } = new();
+    public string Version = "";
+    public int Meshes, MeshErrors;
+    public string FirstMeshError = "";
+
+    public static SceneData Load(string path)
+    {
+        using var file = new AssetFile(path);
+        if (!file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
+            throw new NotSupportedException($"Object layouts currently target Unity 2022.3 and 6000.4. Scene version: {file.Version}.");
+        var result = new SceneData { Version = file.Version };
+        using var resources = new Resources(Path.GetDirectoryName(path)!,file);
+        var nodes = new Dictionary<long, Node>();
+        foreach (var (id, entry) in file.Entries)
+        {
+            if (entry.Type != 1) continue;
+            using var r = file.Object(entry);
+            var node = new Node { Id = id };
+            var refs = new Reference[AssetFile.Count(r, 10000)];
+            for (int i = 0; i < refs.Length; i++) refs[i] = AssetFile.Pointer(r);
+            r.ReadInt32();
+            node.Name = AssetFile.String(r);
+            r.ReadUInt16();
+            node.Active = r.ReadBoolean();
+            foreach (var component in refs)
+            {
+                if (component.File != 0 || !file.Entries.TryGetValue(component.Id, out var item)) continue;
+                node.Components.Add(item.Type);
+                if (item.Type is not (4 or 224 or 33 or 23 or 137 or 82)) continue;
+                using var cr = file.Object(item);
+                AssetFile.Pointer(cr);
+                if (item.Type == 33) { node.Mesh = AssetFile.Pointer(cr); continue; }
+                if (item.Type == 82)
+                {
+                    cr.BaseStream.Position = file.Unity6 ? 40 : 28;
+                    try { node.Audio = resources.Audio(AssetFile.Pointer(cr)); }
+                    catch (Exception) { node.Audio = null; }
+                    continue;
+                }
+                if (item.Type is 23 or 137)
+                {
+                    node.Visible=cr.ReadBoolean();
+                    cr.BaseStream.Position = file.Unity6 ? 80 : 68;
+                    int count = AssetFile.Count(cr,4096);
+                    node.Materials = new Surface[count];
+                    for (int i=0;i<count;i++) node.Materials[i]=resources.Material(AssetFile.Pointer(cr));
+                    node.FirstPart=cr.ReadUInt16();
+                    node.PartCount=cr.ReadUInt16();
+                    if (item.Type==137 && cr.BaseStream.Length>=cr.BaseStream.Position+60)
+                    {
+                        long start=cr.BaseStream.Position;
+                        foreach (int padding in new[]{52,48,56,60,64,68,72})
+                        {
+                            if (start+padding+12>cr.BaseStream.Length) break;
+                            cr.BaseStream.Position=start+padding;
+                            var candidate=AssetFile.Pointer(cr);
+                            if (candidate.Id<=0 || candidate.File<0 || candidate.File>file.External.Count) continue;
+                            var owner=resources.Owner(file,candidate);
+                            if (!owner.Entries.TryGetValue(candidate.Id,out var meshEntry) || meshEntry.Type!=43) continue;
+                            node.Mesh=candidate;
+                            int bones=AssetFile.Count(cr,65536);
+                            node.Bones=new long[bones];
+                            for (int b=0;b<bones;b++) node.Bones[b]=AssetFile.Pointer(cr).Id;
+                            break;
+                        }
+                    }
+                    continue;
+                }
+                node.Transform = component.Id;
+                node.Rotation = new(cr.ReadSingle(), cr.ReadSingle(), cr.ReadSingle(), cr.ReadSingle());
+                node.Position = AssetFile.Vector(cr);
+                node.Scale = AssetFile.Vector(cr);
+                AssetFile.SkipArray(cr, 12);
+                node.Parent = AssetFile.Pointer(cr).Id;
+            }
+            nodes.Add(id, node);
+        }
+
+        var transforms = nodes.Values.Where(n => n.Transform != 0).ToDictionary(n => n.Transform);
+        var geometries = new Dictionary<Reference, Geometry?>();
+        {
+            foreach (var node in nodes.Values)
+            {
+                if (node.Parent != node.Transform && transforms.TryGetValue(node.Parent, out var parent))
+                    parent.Children.Add(node);
+                else result.Roots.Add(node);
+                if (node.Mesh.Id == 0) continue;
+                if (!geometries.TryGetValue(node.Mesh, out var geo))
+                {
+                    try
+                    {
+                        var owner = resources.Owner(file,node.Mesh);
+                        if (!owner.Entries.TryGetValue(node.Mesh.Id, out var entry) || entry.Type != 43)
+                            throw new InvalidDataException("Missing mesh reference.");
+                        using var mesh = owner.Object(entry);
+                        geo = ReadMesh(mesh, Path.GetDirectoryName(path)!,owner.Unity6);
+                    }
+                    catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
+                    {
+                        result.FirstMeshError = result.FirstMeshError.Length == 0 ? ex.Message : result.FirstMeshError;
+                        geo = null;
+                    }
+                    geometries.Add(node.Mesh, geo);
+                }
+                node.Source = node.Mesh.File==0 ? Path.GetFileName(path) : file.External.ElementAtOrDefault(node.Mesh.File-1) ?? "?";
+                node.Geometry = geo;
+                if (geo != null) result.Meshes++; else result.MeshErrors++;
+            }
+        }
+        foreach (var root in result.Roots) SetWorld(root, Matrix4x4.Identity, 0);
+        // Static batching stores world-space vertices shared by many renderers.
+        foreach (var node in nodes.Values.Where(n=>n.PartCount>0))
+        {
+            if (node.Geometry is not Geometry batch || !Matrix4x4.Invert(node.World,out var inverse)) continue;
+            var remap=new Dictionary<int,int>();
+            var positions=new List<Vector3>();
+            var uv=new List<Vector2>();
+            int Local(int old)
+            {
+                if (remap.TryGetValue(old,out int index)) return index;
+                index=positions.Count;
+                positions.Add(Vector3.Transform(batch.Vertices[old],inverse));
+                if (batch.UV.Length>0) uv.Add(batch.UV[old]);
+                remap.Add(old,index);
+                return index;
+            }
+            var parts=batch.Parts.Skip(node.FirstPart).Take(node.PartCount)
+                .Select(indices=>indices.Select(Local).ToArray()).ToArray();
+            node.Geometry=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts);
+            node.FirstPart=node.PartCount=0;
+        }
+        foreach (var node in nodes.Values.Where(n=>n.Bones.Length>0))
+        {
+            if (node.Geometry is not Geometry g || g.Bind.Length!=node.Bones.Length ||
+                g.Influences.Length!=g.Vertices.Length || !Matrix4x4.Invert(node.World,out var inverse)) continue;
+            var matrices=new Matrix4x4[node.Bones.Length];
+            for (int i=0;i<matrices.Length;i++)
+                matrices[i]=transforms.TryGetValue(node.Bones[i],out var bone)
+                    ? Matrix4x4.Transpose(g.Bind[i])*bone.World*inverse : Matrix4x4.Identity;
+            var vertices=new Vector3[g.Vertices.Length];
+            for (int i=0;i<vertices.Length;i++)
+            {
+                float sum=0;
+                foreach (var (index,weight) in g.Influences[i])
+                {
+                    if (index<0 || index>=matrices.Length || weight<=0) continue;
+                    vertices[i]+=Vector3.Transform(g.Vertices[i],matrices[index])*weight;
+                    sum+=weight;
+                }
+                vertices[i]=sum>0?vertices[i]/sum:g.Vertices[i];
+            }
+            node.Geometry=g with {Vertices=vertices};
+            node.Posed=true;
+        }
+        return result;
+    }
+
+    static void SetWorld(Node node, Matrix4x4 parent, int depth)
+    {
+        if (depth > 256) throw new InvalidDataException("Hierarchy is too deep.");
+        node.World = Matrix4x4.CreateScale(node.Scale) * Matrix4x4.CreateFromQuaternion(node.Rotation)
+            * Matrix4x4.CreateTranslation(node.Position) * parent;
+        foreach (var child in node.Children) SetWorld(child, node.World, depth + 1);
+    }
+
+    static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)
+    {
+        string name = AssetFile.String(r);
+        var sub = new (uint First, uint Count, int Topology, uint Base)[AssetFile.Count(r, 10000)];
+        for (int i = 0; i < sub.Length; i++)
+        {
+            sub[i] = (r.ReadUInt32(), r.ReadUInt32(), r.ReadInt32(), r.ReadUInt32());
+            r.BaseStream.Position += 32;
+        }
+        AssetFile.SkipArray(r, 40);
+        AssetFile.SkipArray(r, 12);
+        int shapeChannels = AssetFile.Count(r);
+        for (int i = 0; i < shapeChannels; i++)
+        {
+            AssetFile.String(r);
+            r.BaseStream.Position += 12;
+        }
+        AssetFile.SkipArray(r, 4);
+        var bind=new Matrix4x4[AssetFile.Count(r,65536)];
+        float F()=>r.ReadSingle();
+        for (int i=0;i<bind.Length;i++)
+            bind[i]=new Matrix4x4(F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F(),F());
+        AssetFile.SkipArray(r, 4);
+        r.ReadUInt32();
+        AssetFile.SkipArray(r, 24);
+        AssetFile.SkipArray(r, 4);
+        r.BaseStream.Position += 4;
+        int indexFormat = r.ReadInt32();
+        if (indexFormat is not (0 or 1)) throw new InvalidDataException($"Invalid index format in {name}.");
+        byte[] index = r.ReadBytes(AssetFile.Count(r, 128 * 1024 * 1024));
+        AssetFile.Align(r);
+        int vertices = AssetFile.Count(r);
+        int channelCount = AssetFile.Count(r, 32);
+        var channels = new (byte Stream, byte Offset, byte Format, int Dim)[channelCount];
+        int[] stride = new int[16];
+        for (int i = 0; i < channels.Length; i++)
+        {
+            var c = (r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte() & 15);
+            channels[i] = c;
+            if (c.Item4 == 0) continue;
+            int width = c.Item3 is 0 or 10 or 11 ? 4 : c.Item3 is 1 or 4 or 5 or 8 or 9 ? 2 : 1;
+            stride[c.Item1] = Math.Max(stride[c.Item1], c.Item2 + c.Item4 * width);
+        }
+        byte[] data = r.ReadBytes(AssetFile.Count(r, 256 * 1024 * 1024));
+        if (vertices==0 && index.Length==0)
+        {
+            AssetFile.Align(r);
+            return Compressed(r,name,sub);
+        }
+        if (data.Length == 0 && vertices > 0) data = ReadStream(r, directory,unity6);
+        if (vertices == 0 || channelCount == 0 || channels[0].Dim < 3 || index.Length == 0 || data.Length == 0)
+            throw new NotSupportedException($"Mesh {name} has unsupported geometry ({vertices} vertices, {channelCount} channels, {index.Length} index bytes).");
+        int[] streamStart = new int[stride.Length];
+        for (int i = 1; i < stride.Length; i++)
+            streamStart[i] = checked((streamStart[i - 1] + stride[i - 1] * vertices + 15) & ~15);
+        float Component(int channel, int vertex, int axis)
+        {
+            var c = channels[channel];
+            int offset = streamStart[c.Stream] + stride[c.Stream] * vertex + c.Offset;
+            return c.Format switch
+            {
+                0 => BitConverter.ToSingle(data, offset + axis * 4),
+                1 => (float)BitConverter.ToHalf(data, offset + axis * 2),
+                2 => data[offset+axis]/255f,
+                4 => BitConverter.ToUInt16(data,offset+axis*2)/65535f,
+                6 or 7 => data[offset+axis],
+                8 or 9 => BitConverter.ToUInt16(data,offset+axis*2),
+                10 or 11 => BitConverter.ToInt32(data,offset+axis*4),
+                _ => throw new NotSupportedException($"Unsupported vertex format {c.Format} in {name}.")
+            };
+        }
+
+        var positions = new Vector3[vertices];
+        bool hasUv = channelCount > 4 && channels[4].Dim >= 2 && channels[4].Format <= 1;
+        var uv = hasUv ? new Vector2[vertices] : Array.Empty<Vector2>();
+        for (int i = 0; i < vertices; i++)
+        {
+            positions[i] = new(Component(0, i, 0), Component(0, i, 1), Component(0, i, 2));
+            if (hasUv) uv[i] = new(Component(4, i, 0), Component(4, i, 1));
+        }
+
+        var parts = new int[sub.Length][];
+        int size = indexFormat == 0 ? 2 : 4;
+        for (int i = 0; i < sub.Length; i++)
+        {
+            var part = sub[i];
+            if (part.Topology != 0) { parts[i] = Array.Empty<int>(); continue; }
+            if (part.Count % 3 != 0 || (ulong)part.First + (ulong)part.Count * (uint)size > (ulong)index.Length)
+                throw new InvalidDataException($"Invalid triangle indices in {name}.");
+            parts[i] = new int[part.Count];
+            for (int j = 0; j < part.Count; j++)
+            {
+                int offset = checked((int)part.First + j * size);
+                uint v = size == 2 ? BitConverter.ToUInt16(index, offset) : BitConverter.ToUInt32(index, offset);
+                if ((ulong)v + part.Base >= (ulong)vertices) throw new InvalidDataException($"Out-of-range vertex in {name}.");
+                parts[i][j] = (int)(v + part.Base);
+            }
+        }
+        var geometry=new Geometry(name,positions,uv,parts) { Bind=bind };
+        if (bind.Length>0 && channelCount>=14 && channels[13].Dim>0 && (channels[12].Dim>0 || channels[13].Dim==1))
+        {
+            int dim=channels[12].Dim==0?1:Math.Min(channels[12].Dim,channels[13].Dim);
+            geometry.Influences=new (int,float)[vertices][];
+            for (int i=0;i<vertices;i++)
+            {
+                geometry.Influences[i]=new (int,float)[dim];
+                for (int j=0;j<dim;j++)
+                    geometry.Influences[i][j]=((int)Component(13,i,j),channels[12].Dim==0?1:Component(12,i,j));
+            }
+        }
+        return geometry;
+    }
+    static Geometry Compressed(BinaryReader r,string name,(uint First,uint Count,int Topology,uint Base)[] sub)
+    {
+        double[] Packed(bool floating)
+        {
+            int count=AssetFile.Count(r,15000000);
+            float range=floating?r.ReadSingle():1;
+            float start=floating?r.ReadSingle():0;
+            byte[] raw=r.ReadBytes(AssetFile.Count(r,67108864));
+            AssetFile.Align(r);
+            int bits=r.ReadByte();
+            AssetFile.Align(r);
+            if (bits>32 || (long)count*bits>raw.Length*8L) throw new InvalidDataException("Invalid compressed mesh data");
+            ulong mask=(1UL<<bits)-1;
+            double factor=floating && bits!=0?range/(double)mask:1;
+            var values=new double[count];
+            ulong buffer=0;
+            int available=0,offset=0;
+            for (int i=0;i<count;i++)
+            {
+                while (available<bits)
+                {
+                    buffer|=(ulong)raw[offset++]<<available;
+                    available+=8;
+                }
+                values[i]=start+(buffer&mask)*factor;
+                buffer>>=bits;
+                available-=bits;
+            }
+            return values;
+        }
+        var xyz=Packed(true);
+        var uv=Packed(true);
+        Packed(true); // normals
+        Packed(true); // tangents
+        Packed(false); // weights
+        Packed(false); // normal signs
+        Packed(false); // tangent signs
+        Packed(true); // colors
+        Packed(false); // bone indices
+        var indices=Packed(false);
+        if (xyz.Length==0 || indices.Length==0) throw new InvalidDataException("Empty mesh "+name);
+        var positions=new Vector3[xyz.Length/3];
+        var coords=new Vector2[positions.Length];
+        for (int i=0;i<positions.Length;i++)
+        {
+            positions[i]=new((float)xyz[i*3],(float)xyz[i*3+1],(float)xyz[i*3+2]);
+            if (uv.Length>=2*positions.Length) coords[i]=new((float)uv[i*2],(float)uv[i*2+1]);
+        }
+        var parts=new List<int[]>();
+        foreach (var part in sub)
+        {
+            var triangles=indices.AsSpan((int)part.First/2,(int)part.Count).ToArray().Select(v=>checked((int)(v+part.Base))).ToArray();
+            if (triangles.Any(v=>v>=positions.Length)) throw new InvalidDataException("Invalid compressed triangles");
+            parts.Add(triangles);
+        }
+        return new Geometry(name,positions,coords,parts.ToArray());
+    }
+
+    static byte[] ReadStream(BinaryReader r, string directory,bool unity6)
+    {
+        // Unity 6000.4 appends LOD metadata after StreamingInfo.
+        long end = r.BaseStream.Length;
+        long minimum = Math.Max(12, r.BaseStream.Position);
+        for (long position = (end - 4) & ~3L; position >= minimum; position -= 4)
+        {
+            r.BaseStream.Position = position;
+            int length = r.ReadInt32();
+            long tail=end-((position+4+length+3)&~3L);
+            if (length<=4 || length>512 || tail<0 || (!unity6 && tail!=0)) continue;
+            string name = Path.GetFileName(Encoding.UTF8.GetString(r.ReadBytes(length)).Replace('\\', '/'));
+            if (!name.EndsWith(".resS", StringComparison.OrdinalIgnoreCase)) continue;
+            r.BaseStream.Position = position - 12;
+            ulong offset = r.ReadUInt64();
+            uint size = r.ReadUInt32();
+            string path = Path.Combine(directory, name);
+            if (size == 0 || size > 256 * 1024 * 1024 || !File.Exists(path)) continue;
+            using var stream = File.OpenRead(path);
+            if (offset > (ulong)stream.Length || size > (ulong)stream.Length - offset) continue;
+            stream.Position = (long)offset;
+            byte[] data = new byte[size];
+            stream.ReadExactly(data);
+            return data;
+        }
+        return Array.Empty<byte>();
+    }
+}

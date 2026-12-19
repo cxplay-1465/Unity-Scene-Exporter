@@ -1,0 +1,17 @@
+/.work/
+/Release/
+/dist/
+bin/
+obj/
+Exported/
+*_Data/
+.vs/
+.idea/
+*.user
+*.suo
+*.blend*
+*.fbx
+*.zip
+__pycache__/
+.env
+.env.*
