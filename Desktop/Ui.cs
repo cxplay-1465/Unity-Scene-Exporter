@@ -12,6 +12,11 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["FogLabel"]=English?"Fog distance · 0 off (Lit / Scene)":"Туман · 0 выкл. (Lit / Scene)";
+        resources["MsaaLabel"]=English?"Anti-aliasing (MSAA)":"Сглаживание (MSAA)";
+        resources["FilterLabel"]=English?"Anisotropic filtering":"Анизотропная фильтрация";
+        resources["ShotTip"]=English?"Save viewport as PNG":"Сохранить вид в PNG";
+        resources["AxisTip"]=English?"Click an axis to align the camera. Click again to reverse.":"Нажмите на ось для выравнивания камеры. Повторный клик меняет сторону.";
         resources["HullLabel"]=English?"UCX convex hull":"Выпуклая коллизия UCX";
         resources["DetachTip"]=English?"Open in a separate window":"Открыть в отдельном окне";
         resources["DockTip"]=English?"Dock in main window":"Вернуть в главное окно";

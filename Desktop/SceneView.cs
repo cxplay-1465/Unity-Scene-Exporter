@@ -9,7 +9,7 @@ using OpenTK.Graphics.OpenGL4;
 
 namespace UnitySceneExporter;
 
-internal sealed class SceneView : GLControl
+internal sealed partial class SceneView : GLControl
 {
     const string VertexShader = """
         #version 330 core
@@ -32,6 +32,8 @@ internal sealed class SceneView : GLControl
         uniform sampler2D diffuse;
         uniform int pick;
         uniform int lit;
+        uniform mat3 viewAxes;
+        uniform vec4 fog;
         uniform int lightCount;
         uniform vec4 lights[24];
         uniform float exposure;
@@ -74,6 +76,24 @@ internal sealed class SceneView : GLControl
                 vec3 hdr=pow(base.rgb,vec3(2.2))*illumination(normal)*exposure;
                 base.rgb=pow(max(vec3(0),hdr/(1.0+hdr)),vec3(1.0/2.2));
             }
+            if(lit==3) base.rgb=vec3(0.52,0.78,0.93);
+            if(lit==4 || lit==5) {
+                vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+                if(lit==5) base.rgb=0.5+0.5*(gl_FrontFacing?-n:n);
+                else {
+                    vec3 v=viewAxes*n;
+                    if(v.z<0.0) v=-v;
+                    float key=max(0.0,dot(v,normalize(vec3(-0.45,0.75,0.55))));
+                    float rim=pow(1.0-clamp(v.z,0.0,1.0),3.0);
+                    float shine=pow(max(0.0,dot(v,normalize(vec3(-0.23,0.40,0.89)))),32.0);
+                    base.rgb=vec3(0.20,0.23,0.29)+key*vec3(0.62,0.60,0.55)
+                             +vec3(0.35)*shine+rim*vec3(0.24,0.34,0.46);
+                }
+            }
+            if(fog.w>0.0 && (lit==1 || lit==2)) {
+                float depth=length(world-fog.xyz)/fog.w;
+                base.rgb=mix(base.rgb,vec3(0.145,0.176,0.224),1.0-exp(-depth*depth));
+            }
             if(pick<0) base.rgb=mix(base.rgb,vec3(0.20,0.65,1.0),0.23);
             color=base;
         }
@@ -91,6 +111,8 @@ internal sealed class SceneView : GLControl
     readonly Dictionary<BitmapSource,int> textures=new();
     readonly Dictionary<Node,Rect3D> bounds=new();
     readonly List<Node> picked=new();
+    internal float FogDistance;
+    int fogLocation;
     internal bool HideInactive;
     internal Node? PreviewNode,Selection;
     readonly HashSet<Node> hidden=new();
@@ -157,6 +179,9 @@ internal sealed class SceneView : GLControl
         if(ok==0) throw new InvalidOperationException(GL.GetProgramInfoLog(program));
         matrixLocation=GL.GetUniformLocation(program,"viewProjection");
         pickLocation=GL.GetUniformLocation(program,"pick");
+        fogLocation=GL.GetUniformLocation(program,"fog");
+        axesLocation=GL.GetUniformLocation(program,"viewAxes");
+        InitFiltering();
         lightLocation=GL.GetUniformLocation(program,"lit");
         countLocation=GL.GetUniformLocation(program,"lightCount");
         lightsLocation=GL.GetUniformLocation(program,"lights[0]");
@@ -167,13 +192,14 @@ internal sealed class SceneView : GLControl
         GL.BlendFunc(BlendingFactor.SrcAlpha,BlendingFactor.OneMinusSrcAlpha);
     }
 
-    static int Upload(int width,int height,byte[] pixels)
+    int Upload(int width,int height,byte[] pixels)
     {
         int id=GL.GenTexture();
         GL.BindTexture(TextureTarget.Texture2D,id);
         GL.TexImage2D(TextureTarget.Texture2D,0,PixelInternalFormat.Rgba8,width,height,0,PixelFormat.Bgra,PixelType.UnsignedByte,pixels);
         GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
         GL.TexParameter(TextureTarget.Texture2D,TextureParameterName.TextureMinFilter,(int)TextureMinFilter.LinearMipmapLinear);
+        ApplyFilter();
         return id;
     }
 
@@ -334,11 +360,9 @@ internal sealed class SceneView : GLControl
         return index>=0 && index<picked.Count?picked[index]:null;
     }
 
-    public void Draw(bool picking)
+    void Render(bool picking,int width,int height)
     {
-        if(Width==0 || Height==0) return;
-        MakeCurrent();
-        GL.Viewport(0,0,Width,Height);
+        GL.Viewport(0,0,width,height);
         GL.ClearColor(picking?0f:.145f,picking?0f:.176f,picking?0f:.224f,1f);
         GL.Clear(ClearBufferMask.ColorBufferBit|ClearBufferMask.DepthBufferBit);
         GL.BindVertexArray(vao);
@@ -350,23 +374,29 @@ internal sealed class SceneView : GLControl
         var right=Vector3.Normalize(Vector3.Cross(Vector3.UnitY,forward));
         var up=Vector3.Cross(forward,right);
         float tx=MathF.Tan((float)Camera.FieldOfView*MathF.PI/360);
-        float ty=tx*Height/Width;
+        float ty=tx*height/width;
         float sx=MathF.Sqrt(1+tx*tx),sy=MathF.Sqrt(1+ty*ty);
         var vp=Matrix4x4.CreateLookAtLeftHanded(eye,eye+forward,up)*
-            Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(2*MathF.Atan(ty),(float)Width/Height,.025f,50000);
+            Matrix4x4.CreatePerspectiveFieldOfViewLeftHanded(2*MathF.Atan(ty),(float)width/height,.025f,50000);
         GL.UniformMatrix4(matrixLocation,1,false,new float[]{
             vp.M11,vp.M12,vp.M13,vp.M14,vp.M21,vp.M22,vp.M23,vp.M24,
             vp.M31,vp.M32,vp.M33,vp.M34,vp.M41,vp.M42,vp.M43,vp.M44});
+        GL.Uniform4(fogLocation,eye.X,eye.Y,eye.Z,FogDistance);
         GL.Uniform1(lightLocation,(int)Mode);
+        if(Mode==Shading.MatCap)
+            GL.UniformMatrix3(axesLocation,1,false,new float[]{
+                right.X,up.X,-forward.X,right.Y,up.Y,-forward.Y,right.Z,up.Z,-forward.Z});
+        bool wire=!picking && Mode==Shading.Wireframe;
+        if(wire) GL.PolygonMode(TriangleFace.FrontAndBack,PolygonMode.Line);
         GL.Uniform1(exposureLocation,MathF.Pow(2,Exposure));
         GL.Uniform1(pickLocation,0);
         // Unity uses clockwise fronts. Reflected transforms reverse triangle winding.
         bool mirrored=false;
+        GL.FrontFace(FrontFaceDirection.Cw);
         if(CullBackFaces)
         {
             GL.Enable(EnableCap.CullFace);
             GL.CullFace(TriangleFace.Back);
-            GL.FrontFace(FrontFaceDirection.Cw);
         }
         else GL.Disable(EnableCap.CullFace);
         int bound=-1, boundArray=vao;
@@ -383,7 +413,7 @@ internal sealed class SceneView : GLControl
         bool highlight=false;
         void Submit(Part part)
         {
-            if(CullBackFaces && mirrored!=part.Mirrored)
+            if((CullBackFaces || Mode==Shading.Normals) && mirrored!=part.Mirrored)
             {
                 mirrored=part.Mirrored;
                 GL.FrontFace(mirrored?FrontFaceDirection.Ccw:FrontFaceDirection.Cw);
@@ -419,6 +449,7 @@ internal sealed class SceneView : GLControl
             GL.DepthMask(false);
         }
         foreach(var part in sorted) Submit(part);
+        if(wire) GL.PolygonMode(TriangleFace.FrontAndBack,PolygonMode.Fill);
         GL.DepthMask(true);
         GL.Disable(EnableCap.Blend);
     }
@@ -429,6 +460,7 @@ internal sealed class SceneView : GLControl
         {
             MakeCurrent();
             foreach(int texture in textures.Values) GL.DeleteTexture(texture);
+            msTarget?.Dispose();
             GL.DeleteTexture(white);
             FreeBuffers();
             GL.DeleteProgram(program);

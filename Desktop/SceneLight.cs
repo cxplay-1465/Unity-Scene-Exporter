@@ -7,7 +7,7 @@ using System.Collections.Generic;
 namespace UnitySceneExporter;
 
 internal enum LightKind { Spot, Directional, Point, Rectangle, Disc }
-internal enum Shading { Unlit, Lit, Scene }
+internal enum Shading { Unlit, Lit, Scene, Wireframe, MatCap, Normals }
 
 internal sealed record SceneLight(LightKind Kind, bool Enabled, Vector3 Color,
     float Intensity, float Range, float Angle, float InnerAngle)

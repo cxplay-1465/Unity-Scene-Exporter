@@ -24,9 +24,12 @@ internal partial class SettingsWindow : UserControl
         UiLanguage.SelectedIndex=settings.English?1:0;
         NameHints.IsChecked=settings.NameHints;
         Theme.SelectedIndex = settings.LightTheme ? 1 : 0;
+        Msaa.SelectedIndex=Math.Max(0,Array.IndexOf(new[]{0,2,4,8},settings.Samples));
+        FilterQuality.SelectedIndex=Math.Max(0,Array.IndexOf(new[]{1,2,4,8,16},settings.Anisotropy));
         Cull.IsChecked = settings.CullBackFaces;
         Folder.Text = settings.ExportRoot;
         Blender.Text = settings.BlenderPath;
+        Fog.Value=settings.FogDistance;
         Fov.Value = settings.FieldOfView;
         Error.Text = "";
     }
@@ -57,6 +60,9 @@ internal partial class SettingsWindow : UserControl
                 English=UiLanguage.SelectedIndex==1,
                 NameHints=NameHints.IsChecked==true,
                 LightTheme = Theme.SelectedIndex == 1,
+                FogDistance=Fog.Value,
+                Samples=new[]{0,2,4,8}[Msaa.SelectedIndex],
+                Anisotropy=new[]{1,2,4,8,16}[FilterQuality.SelectedIndex],
                 CullBackFaces = Cull.IsChecked == true,
                 ExportRoot = Folder.Text.Trim(),
                 BlenderPath = Blender.Text.Trim(),

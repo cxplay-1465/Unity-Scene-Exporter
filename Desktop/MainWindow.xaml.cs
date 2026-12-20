@@ -32,6 +32,8 @@ public partial class MainWindow : Window
         Ui.Apply(Resources,preferences);
         preferences.ApplyTheme(this);
         blender = string.IsNullOrWhiteSpace(preferences.BlenderPath) ? Exporter.Blender() ?? "" : preferences.BlenderPath;
+        View.FogDistance=(float)Math.Clamp(preferences.FogDistance,0,500);
+        View.ConfigureGraphics(preferences.Samples,preferences.Anisotropy);
         View.CullBackFaces = preferences.CullBackFaces;
         camera.FieldOfView = preferences.FieldOfView;
         if (selected != null) Inspect(selected);
@@ -90,7 +92,7 @@ public partial class MainWindow : Window
     {
         double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
         clock.Restart();
-        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Keyboard.FocusedElement is TextBox || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
+        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Keyboard.FocusedElement is TextBox || Mode.IsDropDownOpen || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
         var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
@@ -107,6 +109,9 @@ public partial class MainWindow : Window
         ApplyPreferences();
         PreviewKeyDown += (_,e)=> { if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control) { e.Handled=true; OpenSettings(this,null); } };
         Host.Child=View;
+        Mode.ItemsSource=Enum.GetValues<Shading>();
+        Mode.SelectedIndex=0;
+        InitCompass();
         SetupWorkspace();
         View.MouseDown+=Down;
         View.MouseMove+=MoveView;
@@ -439,8 +444,8 @@ public partial class MainWindow : Window
 
     void Lighting(object sender,RoutedEventArgs e)
     {
-        View.Mode=(Shading)(((int)View.Mode+1)%3);
-        Mode.Content=View.Mode.ToString();
+        if(Mode.SelectedItem is not Shading shading) return;
+        View.Mode=shading;
         ExposurePanel.Visibility=View.Mode==Shading.Scene?Visibility.Visible:Visibility.Collapsed;
         View.Invalidate();
     }
@@ -507,6 +512,7 @@ public partial class MainWindow : Window
         var direction=new Vector3D(Math.Sin(yaw)*Math.Cos(pitch),Math.Sin(pitch),Math.Cos(yaw)*Math.Cos(pitch));
         camera.Position=center+direction*distance;
         camera.LookDirection=-direction;
+        UpdateCompass(direction);
         Axes.Text=$"X {-direction.X:F1}   Y {-direction.Y:F1}   Z {-direction.Z:F1}";
         camera.UpDirection=new Vector3D(0,1,0);
         View.Invalidate();

@@ -17,6 +17,19 @@
     <ComboBoxItem Content="{DynamicResource UI58}"/>
    </ComboBox>
   </DockPanel>
+  <UniformGrid Columns="2" Margin="0,0,0,14">
+   <StackPanel Margin="0,0,6,0"><TextBlock Text="{DynamicResource MsaaLabel}"/>
+    <ComboBox x:Name="Msaa" Padding="6"><ComboBoxItem>—</ComboBoxItem><ComboBoxItem>2×</ComboBoxItem><ComboBoxItem>4×</ComboBoxItem><ComboBoxItem>8×</ComboBoxItem></ComboBox>
+   </StackPanel>
+   <StackPanel Margin="6,0,0,0"><TextBlock Text="{DynamicResource FilterLabel}"/>
+    <ComboBox x:Name="FilterQuality" Padding="6"><ComboBoxItem>1×</ComboBoxItem><ComboBoxItem>2×</ComboBoxItem><ComboBoxItem>4×</ComboBoxItem><ComboBoxItem>8×</ComboBoxItem><ComboBoxItem>16×</ComboBoxItem></ComboBox>
+   </StackPanel>
+  </UniformGrid>
+  <DockPanel Margin="0,0,0,14">
+   <TextBlock Text="{DynamicResource FogLabel}" Width="220"/>
+   <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" Text="{Binding ElementName=Fog,Path=Value,StringFormat={}{0:0}}"/>
+   <Slider x:Name="Fog" Minimum="0" Maximum="500" TickFrequency="5" IsSnapToTickEnabled="True"/>
+  </DockPanel>
   <CheckBox x:Name="Cull" Content="{DynamicResource UI63}" Foreground="{DynamicResource Ink}"/>
   <TextBlock Margin="19,5,0,14" FontSize="12" Foreground="{DynamicResource Secondary}" Text="{DynamicResource UI64}"/>
   <DockPanel>

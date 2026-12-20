@@ -11,6 +11,9 @@ internal sealed record Preferences
     public bool English { get; init; }
     public bool NameHints { get; init; }
     public bool LightTheme { get; init; }
+    public double FogDistance {get;init;}
+    public int Samples { get; init; }
+    public int Anisotropy { get; init; } = 4;
     public bool CullBackFaces { get; init; }
     public string ExportRoot { get; init; } = "";
     public string BlenderPath { get; init; } = "";

@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.5.0 preview 1 · Rendering
+
+Choose Unlit, Lit, Scene, Wireframe, MatCap or Normals in the viewport. Normals displays world-space face normals. Settings controls MSAA, anisotropic filtering and preview fog for Lit and Scene. GPU limits apply. Use the axis labels below the view to align or reverse the camera. PNG renders the viewport at the selected width with its original aspect ratio, without UI or selection tint.
+
+В списке над сценой появились Wireframe, MatCap и Normals (нормали граней в мировых координатах). В настройках доступны MSAA, анизотропная фильтрация и туман для Lit и Scene. Клик по оси под окном просмотра выравнивает камеру, повторный клик меняет сторону. PNG сохраняет кадр без интерфейса и подсветки выделения.
+
 ## 1.4.1 preview 1 · Unreal Engine
 
 Choose **Export → Unreal Engine 4 / 5** before adding jobs. FBX only, via Blender. Output goes to `<root>/<game>_Data/Unreal/Meshes` with relative texture folders. Import at scale 1 with default axes. Unity +Z becomes Unreal +X, +X becomes +Y, and +Y becomes +Z. One Unity unit becomes 100 cm. The root is centered. Mesh-only export uses local coordinates. Branch export retains child transforms. Rig uses the scene pose.

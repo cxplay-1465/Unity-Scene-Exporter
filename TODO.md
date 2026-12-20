@@ -16,6 +16,23 @@
 
 
 
+## 1.4.1 · Unreal
+
+- [ ] Проверить предупреждения о восстановлении Bind Pose и импорт UCX в UE5 Interchange.
+- [ ] Пользовательская проверка сборки перед стабильным релизом.
+
+## 1.5.0 · Rendering
+
+- [x] Wireframe, MatCap, Normals, MSAA, анизотропная фильтрация, туман, XYZ и PNG.
+- [ ] Normal maps, Metallic, Roughness, Emission.
+- [ ] Unity Lightmaps, Ambient Occlusion.
+
+## 1.6.0 · Characters & Animation
+
+- [ ] AnimationClip Browser, воспроизведение и таймлайн.
+- [ ] Bind Pose / Scene Pose и отображение скелета.
+- [ ] BlendShapes → Shape Keys и экспорт анимации в FBX / BLEND.
+
 ## Оптимизация после функциональных обновлений
 
 - [x] Общий кэш превью текстур по пути и смещению для добавляемых уровней.
