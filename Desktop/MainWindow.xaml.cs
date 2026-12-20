@@ -69,8 +69,20 @@ public partial class MainWindow : Window
     bool busy;
     bool fly=true;
     double speed=5;
-    readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
-    readonly System.Windows.Threading.DispatcherTimer movement=new() { Interval=TimeSpan.FromMilliseconds(16) };
+    readonly System.Diagnostics.Stopwatch clock=new();
+    bool dragPending;
+    void StartFrames(Key key=Key.None)
+    {
+        if(key is not (Key.None or Key.W or Key.A or Key.S or Key.D or Key.Q or Key.E) || clock.IsRunning) return;
+        clock.Restart();
+        CompositionTarget.Rendering+=Tick;
+    }
+    void StopFrames()
+    {
+        CompositionTarget.Rendering-=Tick;
+        clock.Reset();
+        dragPending=false;
+    }
 
     void ResizeInspector(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
         => Inspector.Width=Math.Clamp(Inspector.ActualWidth-e.HorizontalChange,240,Math.Max(240,ActualWidth-570));
@@ -90,17 +102,27 @@ public partial class MainWindow : Window
 
     void Tick(object? sender,EventArgs e)
     {
-        double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
+        double seconds=Math.Min(clock.Elapsed.TotalSeconds,.05);
         clock.Restart();
-        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Keyboard.FocusedElement is TextBox || Mode.IsDropDownOpen || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
+        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !IsActive || scene==null) { StopFrames(); return; }
+        bool redraw=dragPending;
+        dragPending=false;
+        bool moving=fly && Keyboard.FocusedElement is not TextBox && !Mode.IsDropDownOpen && !Scenes.IsDropDownOpen && !Catalog.IsDropDownOpen && AdvanceFlight(seconds);
+        if(redraw || moving) View.Refresh();
+        if(!moving && !dragPending) StopFrames();
+    }
+
+    bool AdvanceFlight(double seconds)
+    {
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
         var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
         var motion=camera.LookDirection*Axis(Key.W,Key.S)+right*Axis(Key.D,Key.A)+camera.UpDirection*Axis(Key.E,Key.Q);
-        if (motion.LengthSquared==0) return;
+        if (motion.LengthSquared==0) return false;
         motion.Normalize();
         center+=motion*speed*seconds*((Keyboard.Modifiers&ModifierKeys.Shift)!=0?4:1);
-        UpdateCamera();
+        camera.Position=center-camera.LookDirection*distance;
+        return true;
     }
 
     public MainWindow(string? path)
@@ -118,15 +140,17 @@ public partial class MainWindow : Window
         View.MouseWheel+=Zoom;
         View.MouseUp+=(_,_)=>View.Capture=false;
         View.KeyDown+=(_,e)=>{
+            StartFrames(KeyInterop.KeyFromVirtualKey((int)e.KeyCode));
             if(Shortcut(KeyInterop.KeyFromVirtualKey((int)e.KeyCode))) { e.SuppressKeyPress=true; return; }
             if(e.Control && e.KeyCode==Forms.Keys.Oemcomma) { e.SuppressKeyPress=true; OpenSettings(this,null); return; }
             if (selected==null || page=="Assets") return;
             if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
 
         };
-        movement.Tick+=Tick;
-        movement.Start();
-        Closed+=(_,_)=> { movement.Stop(); View.Dispose(); };
+        PreviewKeyDown+=(_,e)=>StartFrames(e.Key);
+        PreviewKeyUp+=(_,e)=>StartFrames(e.Key);
+        View.KeyUp+=(_,e)=>StartFrames(KeyInterop.KeyFromVirtualKey((int)e.KeyCode));
+        Closed+=(_,_)=> { StopFrames(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
         PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && Keyboard.FocusedElement is not TextBox && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
@@ -519,15 +543,18 @@ public partial class MainWindow : Window
         UpdateCamera();
     }
 
-    void UpdateCamera()
+    Vector3D CameraDirection=>new Vector3D(Math.Sin(yaw)*Math.Cos(pitch),Math.Sin(pitch),Math.Cos(yaw)*Math.Cos(pitch));
+
+    void UpdateCamera(bool dragging=false)
     {
-        var direction=new Vector3D(Math.Sin(yaw)*Math.Cos(pitch),Math.Sin(pitch),Math.Cos(yaw)*Math.Cos(pitch));
+        var direction=CameraDirection;
         camera.Position=center+direction*distance;
         camera.LookDirection=-direction;
         UpdateCompass(direction);
         Axes.Text=$"X {-direction.X:F1}   Y {-direction.Y:F1}   Z {-direction.Z:F1}";
         camera.UpDirection=new Vector3D(0,1,0);
-        View.Invalidate();
+        if(dragging) { dragPending=true; StartFrames(); }
+        else View.Invalidate();
     }
 
     void Down(object? sender,Forms.MouseEventArgs e)
@@ -572,14 +599,9 @@ public partial class MainWindow : Window
         last=p;
         if (e.Button==Forms.MouseButtons.Right)
         {
-            var eye=camera.Position;
             yaw+=delta.X*.008;
             pitch=Math.Clamp(pitch+delta.Y*.008,-1.55,1.55);
-            if (fly)
-            {
-                UpdateCamera();
-                center=eye+camera.LookDirection*distance;
-            }
+            if(fly) center=camera.Position-CameraDirection*distance;
         }
         else if (e.Button==Forms.MouseButtons.Middle)
         {
@@ -588,7 +610,7 @@ public partial class MainWindow : Window
             center+=(-right*delta.X+Vector3D.CrossProduct(camera.LookDirection,right)*delta.Y)*distance/Math.Max(1,View.Width);
         }
         else return;
-        UpdateCamera();
+        UpdateCamera(dragging:true);
     }
     void Zoom(object? sender,Forms.MouseEventArgs e)
     {
