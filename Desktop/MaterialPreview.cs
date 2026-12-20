@@ -46,6 +46,8 @@ internal sealed partial class SceneView
             Math.Clamp(Value("_Roughness",1-Value("_Smoothness",Value("_Glossiness",.5f))),0,1),
             Math.Clamp(Value("_BumpScale",Value("_NormalScale",1)),0,4),
             Math.Clamp(Value("_OcclusionStrength",1),0,1));
+        // Unity can retain the tint even when the emissive variant is off.
+        if(s.Emissive==null && !s.EmissionEnabled) return d;
         if(!s.Colors.TryGetValue("_EmissiveColor",out d.Glow))
             s.Colors.TryGetValue("_EmissionColor",out d.Glow);
         if(d.Glow==Vector3.Zero && s.Emissive?.Slot=="_EmissiveTex") d.Glow=Vector3.One;

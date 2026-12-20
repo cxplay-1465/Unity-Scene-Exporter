@@ -1,4 +1,30 @@
-# Unreleased previews
+# Changelog
+
+## 1.5.0 · Rendering and camera
+
+### Viewport and camera
+
+- Choose Unlit, Lit, Scene, Wireframe, MatCap or Normals. Click an axis to align the camera, click again to reverse. Export a clean PNG at the selected width.
+- Configure MSAA, anisotropic filtering and preview fog. Flight now follows the render cycle. Turning preserves camera position.
+- Lit and Scene approximate common normal, metallic, smoothness, roughness, emission and AO maps. Fixed unwanted glow from inactive emission colors. Scene reads baked color lightmaps with per-instance atlas coordinates.
+- Material maps use additional memory. Custom shaders, directional lightmaps and shadow masks are not reproduced exactly. Preview toggles do not affect export.
+
+### Окно просмотра и камера
+
+- Добавлены Wireframe, MatCap и Normals. Щелчок по оси выравнивает камеру, повторный меняет сторону. PNG сохраняет кадр без интерфейса и выделения.
+- В настройках доступны MSAA, анизотропная фильтрация и туман. Полёт синхронизирован с отрисовкой, поворот сохраняет положение камеры.
+- Lit и Scene учитывают карты нормалей, металличности, гладкости, шероховатости, свечения и AO. Исправлен пересвет от неактивного цвета свечения. Scene использует запечённый цветовой свет с координатами атласа каждого экземпляра.
+- Карты требуют дополнительной памяти. Игровые шейдеры воспроизводятся приблизительно, направленные карты и маски теней не поддерживаются. Настройки предпросмотра не влияют на экспорт.
+
+## 1.4.1 · Unreal Engine
+
+Choose **Export → Unreal Engine 4 / 5** before adding jobs. FBX only, via Blender. Output goes to `<root>/<game>_Data/Unreal/Meshes` with relative texture folders. Import at scale 1 with default axes. Unity +Z becomes Unreal +X, +X becomes +Y, and +Y becomes +Z. One Unity unit becomes 100 cm. The root is centered. Mesh-only export uses local coordinates. Branch export retains child transforms. Rig uses the scene pose.
+
+For static meshes, Lightmap UV creates a second channel when missing. UCX generates a single convex hull per solid mesh, which can fill openings. This is not a copy of the game's colliders. In UE 5.6 use the legacy FBX importer for UCX. The default Interchange import missed the test hull. Some skeletal imports trigger automatic bind pose reconstruction. Check deformation before using them in production. Base textures only. No animation export yet.
+
+**Экспорт → Unreal Engine 4 / 5** выбирается до добавления в очередь. Требуется Blender. Импортируйте FBX с масштабом 1 и стандартными осями. Для рига включите «Риг · поза сцены». Для статических моделей Lightmap UV создаёт недостающий второй канал. UCX строит одну выпуклую оболочку, поэтому проёмы могут закрыться. В UE 5.6 для UCX используйте классический FBX Importer. Interchange пропустил тестовую коллизию. При автоматическом восстановлении позы привязки проверьте деформацию скелета. Экспортируются базовые текстуры, без анимаций.
+
+Static batches can share geometry while keeping separate per-instance normals and lightmap UVs. Статические меши сохраняют собственные нормали и UV2 при повторном использовании геометрии.
 
 ## 1.5.0-preview.3 · Camera
 
@@ -30,7 +56,6 @@ For static meshes, Lightmap UV creates a second channel when missing. UCX genera
 
 
 
-# Changelog
 
 ## [1.4.0](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0)
 

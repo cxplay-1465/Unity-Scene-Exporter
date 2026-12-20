@@ -95,6 +95,7 @@ internal class Surface
     public bool Transparent;
     public Dictionary<string,float> Scalars=new();
     public Dictionary<string,Vector3> Colors=new();
+    public bool EmissionEnabled;
     public Dictionary<string,BitmapSource> Details=new();
     public Map? Find(params string[] slots)=>Maps.FirstOrDefault(m=>slots.Contains(m.Slot));
     public Map? Normal=>Find("_BumpMap","_NormalMap","_Normal","_Normals");
@@ -218,8 +219,10 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
                 int count = Count(r,4096);
                 for (int i=0;i<count*n;i++) AssetFile.String(r);
             }
-            Strings(1);
-            Strings(1);
+            int validKeywords=Count(r,4096);
+            for(int i=0;i<validKeywords;i++)
+                surface.EmissionEnabled |= AssetFile.String(r) is "_EMISSION" or "_EMISSIVE";
+            Strings(1); // Invalid keywords do not enable shader features.
             r.BaseStream.Position += 12;
             Strings(2);
             Strings(1);
