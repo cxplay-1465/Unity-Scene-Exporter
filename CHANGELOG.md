@@ -1,5 +1,10 @@
 # Development
 
+## 1.6.0-preview.5 · Global gallery
+
+- Global uses a virtualized tile grid with the same three sizes as Assets. Previews load on demand for meshes, textures, materials and skinned renderers. Prefabs use the first available mesh renderer. Other assets show type icons.
+- Global показывает плитки с тремя размерами, общими с Assets. Миниатюры подгружаются при прокрутке. Для префаба показывается первый найденный меш. Двойной щелчок открывает префаб или меш с ригом в сцене.
+
 ## 1.6.0-preview.4 · Animation playback
 
 - Play compatible Generic AnimationClips directly in the viewport. Scrub or step through frames, change speed from 0.25× to 2× and overlay skeleton lines. Closing playback restores the original geometry. The preview leaves queued exports untouched.

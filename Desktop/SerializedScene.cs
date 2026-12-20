@@ -244,20 +244,12 @@ internal sealed class SceneData
                     node.PartCount=cr.ReadUInt16();
                     if (item.Type==137 && cr.BaseStream.Length>=cr.BaseStream.Position+60)
                     {
-                        long start=cr.BaseStream.Position;
-                        foreach (int padding in new[]{52,48,56,60,64,68,72})
+                        node.Mesh=SkinReference(file,resources,cr);
+                        if(node.Mesh.Id!=0)
                         {
-                            if (start+padding+12>cr.BaseStream.Length) break;
-                            cr.BaseStream.Position=start+padding;
-                            var candidate=AssetFile.Pointer(cr);
-                            if (candidate.Id<=0 || candidate.File<0 || candidate.File>file.External.Count) continue;
-                            var owner=resources.Owner(file,candidate);
-                            if (!owner.Entries.TryGetValue(candidate.Id,out var meshEntry) || meshEntry.Type!=43) continue;
-                            node.Mesh=candidate;
                             int bones=AssetFile.Count(cr,65536);
                             node.Bones=new long[bones];
                             for (int b=0;b<bones;b++) node.Bones[b]=AssetFile.Pointer(cr).Id;
-                            break;
                         }
                     }
                     continue;
@@ -438,6 +430,22 @@ internal sealed class SceneData
         node.World = Matrix4x4.CreateScale(node.Scale) * Matrix4x4.CreateFromQuaternion(node.Rotation)
             * Matrix4x4.CreateTranslation(node.Position) * parent;
         foreach (var child in node.Children) SetWorld(child, node.World, node.WorldRotation, node.ActiveInHierarchy, depth + 1);
+    }
+
+    internal static Reference SkinReference(AssetFile file,Resources resources,BinaryReader cr)
+    {
+        long start=cr.BaseStream.Position;
+        foreach (int padding in new[]{52,48,56,60,64,68,72})
+        {
+            if (start+padding+12>cr.BaseStream.Length) break;
+            cr.BaseStream.Position=start+padding;
+            var candidate=AssetFile.Pointer(cr);
+            if (candidate.Id<=0 || candidate.File<0 || candidate.File>file.External.Count) continue;
+            var owner=resources.Owner(file,candidate);
+            if (!owner.Entries.TryGetValue(candidate.Id,out var meshEntry) || meshEntry.Type!=43) continue;
+            return candidate;
+        }
+        return default;
     }
 
     internal static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)

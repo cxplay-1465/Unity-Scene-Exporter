@@ -16,6 +16,11 @@ public partial class MainWindow
     sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
     {
         public (uint Path,uint Attribute)[]? Bindings;
+        public long Renderer;
+        public string Hint=>Display+"\n"+Kind+" · "+Source;
+        public string Badge=>Kind switch {
+            "AudioClip"=>"♫","AnimationClip"=>"▶","Avatar"=>"♙","Prefab"=>"◇",
+            "AnimatorController"=>"↔","SkinnedMesh"=>"◇","Mesh"=>"⬡","Material"=>"●",_=>"▧"};
         public string Display=>Ui.Display(Name);
         public string Source=>(Ui.English?$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} B":$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б");
     }
@@ -49,6 +54,9 @@ public partial class MainWindow
     }
     void ResetGlobal()
     {
+        globalRendering?.Cancel();
+        globalThumbs.Clear();
+        globalThumbOrder.Clear();
         RigOnly.IsChecked=false;
         ClearClips(this,new());
         scanning?.Cancel();
@@ -76,9 +84,9 @@ public partial class MainWindow
                 {
                     var index=new PrefabIndex(owner,token);
                     foreach(var root in index.Roots)
-                        list.Add(new(path,root.Id,owner.Entries[root.Id],"Prefab",root.Name));
+                        list.Add(new(path,root.Id,owner.Entries[root.Id],"Prefab",root.Name){Renderer=index.FirstRenderer(root)});
                     foreach(var skin in index.Skins)
-                        list.Add(new(path,skin.Id,owner.Entries[skin.Id],"SkinnedMesh",skin.Name));
+                        list.Add(new(path,skin.Id,owner.Entries[skin.Id],"SkinnedMesh",skin.Name){Renderer=skin.Renderer});
                 }
                 using var reader=new BinaryReader(File.OpenRead(path));
                 foreach(var (id,entry) in owner.Entries)
@@ -131,6 +139,7 @@ public partial class MainWindow
             (rigs==null || rigs.Any(paths=>MatchesRig(h,paths))) &&
             (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
         Results.ItemsSource=rows;
+        ScheduleGlobalTiles();
         if(rigs is {Length:0}) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
         IndexStatus.Text=(Ui.English?$"Found {rows.Length:N0} of {library.Count:N0} · errors {skipped}":$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}");
     }
@@ -138,11 +147,41 @@ public partial class MainWindow
     static object? ReadHit(Hit hit)
     {
         using var file=new AssetFile(hit.File);
+        return ReadHit(hit,file);
+    }
+    static object? ReadHit(Hit hit,AssetFile file)
+    {
         string dir=Path.GetDirectoryName(hit.File)!;
         using var assets=new UnitySceneExporter.Resources(dir,file);
         var reference=new Reference(0,hit.Id);
         if(hit.Kind=="Material") return assets.Material(reference);
         if(hit.Kind=="AudioClip") return assets.Audio(reference);
+        if(hit.Renderer!=0)
+        {
+            var component=file.Entries[hit.Renderer];
+            using var cr=file.Object(component);
+            Reference mesh;
+            var node=new Node {Name=hit.Name,World=Matrix4x4.Identity};
+            if(component.Type==33)
+            {
+                cr.BaseStream.Position=12;
+                mesh=AssetFile.Pointer(cr);
+            }
+            else
+            {
+                cr.BaseStream.Position=file.Unity6?80:68;
+                var refs=new Reference[AssetFile.Count(cr,4096)];
+                for(int i=0;i<refs.Length;i++) refs[i]=AssetFile.Pointer(cr);
+                cr.BaseStream.Position+=4;
+                mesh=SceneData.SkinReference(file,assets,cr);
+                node.Materials=refs.Select(assets.Material).ToArray();
+            }
+            if(mesh.Id==0) return null;
+            var owner=assets.Owner(file,mesh);
+            using var data=owner.Object(owner.Entries[mesh.Id]);
+            node.Geometry=SceneData.ReadMesh(data,dir,owner.Unity6);
+            return node;
+        }
         using var reader=file.Object(hit.Entry);
         if(hit.Kind=="Texture2D") return assets.ReadTexture(file,hit.Entry,reader,AssetFile.String(reader),"",Vector2.One,Vector2.Zero);
         return new Node { Name=hit.Name,World=Matrix4x4.Identity,Geometry=SceneData.ReadMesh(reader,dir,file.Unity6) };
@@ -158,6 +197,7 @@ public partial class MainWindow
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
         if(hit.Kind is "Prefab" or "SkinnedMesh")
         {
+            if(globalThumbs.TryGetValue(hit,out var thumb)) ResourceImage.Source=thumb;
             SaveResource.Content=Ui.English?"Open in 3D · replace scene":"Открыть в 3D · заменить сцену";
             SaveResource.Visibility=Visibility.Visible;
             return;

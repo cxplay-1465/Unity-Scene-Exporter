@@ -9,7 +9,7 @@ namespace UnitySceneExporter;
 // Player builds store prefab trees as GameObject/Transform pairs without an editor Prefab asset.
 internal sealed class PrefabIndex
 {
-    internal sealed record Item(long Id,string Name,long Parent,bool Skinned);
+    internal sealed record Item(long Id,string Name,long Parent,bool Skinned,long Renderer,long Transform);
     readonly Dictionary<long,Item> items=new();
     readonly Dictionary<long,List<long>> children=new();
     public IEnumerable<Item> Roots=>items.Values.Where(n=>n.Parent==0 || !items.ContainsKey(n.Parent));
@@ -24,12 +24,13 @@ internal sealed class PrefabIndex
             using var obj=file.Object(entry);
             int count=AssetFile.Count(obj,10000);
             bool skin=false;
-            long transform=0;
+            long transform=0,renderer=0;
             for(int i=0;i<count;i++)
             {
                 var ptr=AssetFile.Pointer(obj);
                 if(ptr.File!=0 || !file.Entries.TryGetValue(ptr.Id,out var component)) continue;
                 if(component.Type==137) skin=true;
+                if(component.Type is 137 or 33) renderer=ptr.Id;
                 if(component.Type is 4 or 224) transform=ptr.Id;
             }
             if(transform==0) continue;
@@ -40,10 +41,23 @@ internal sealed class PrefabIndex
             AssetFile.SkipArray(r,12);
             var parent=AssetFile.Pointer(r);
             long pid=parent.File==0?parent.Id:0;
-            items[transform]=new(id,name,pid,skin);
+            items[transform]=new(id,name,pid,skin,renderer,transform);
             if(!children.TryGetValue(pid,out var list)) children[pid]=list=[];
             list.Add(transform);
         }
+    }
+
+    public long FirstRenderer(Item root)
+    {
+        var queue=new Queue<long>();
+        if(root.Renderer!=0) return root.Renderer;
+        if(children.TryGetValue(root.Transform,out var own)) foreach(var child in own) queue.Enqueue(child);
+        while(queue.TryDequeue(out var t))
+        {
+            if(items[t].Renderer!=0) return items[t].Renderer;
+            if(children.TryGetValue(t,out var list)) foreach(var child in list) queue.Enqueue(child);
+        }
+        return 0;
     }
 
     public HashSet<long> Tree(long id)
