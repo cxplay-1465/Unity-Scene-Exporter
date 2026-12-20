@@ -151,6 +151,9 @@ internal sealed class Node
     public Quaternion Rotation = Quaternion.Identity;
     public Matrix4x4 World;
     public Geometry? Geometry;
+    // Static batches may assign different lightmap charts or normals to instances.
+    public Vector2[]? BatchUV2;
+    public Vector3[]? BatchNormals;
     public List<int> Components = new();
     public List<Node> Children = new();
     public override string ToString() => Name + (Components.Contains(82) ? "  [Audio]" : "");
@@ -324,11 +327,11 @@ internal sealed class SceneData
             bool Same(Geometry other)
             {
                 if(other.Vertices.Length!=positions.Count || other.Parts.Length!=parts.Length ||
-                   !other.UV.SequenceEqual(uv) || !other.UV2.SequenceEqual(uv2) || other.Normals.Length!=normals.Count) return false;
+                   !other.UV.SequenceEqual(uv)) return false;
                 for(int i=0;i<parts.Length;i++)
                     if(!other.Parts[i].AsSpan().SequenceEqual(parts[i])) return false;
                 for(int i=0;i<positions.Count;i++)
-                    if(!(Vector3.DistanceSquared(other.Vertices[i],positions[i])<=1e-8f) || (normals.Count>0 && Vector3.DistanceSquared(normals[i],other.Normals[i])>1e-5f)) return false;
+                    if(!(Vector3.DistanceSquared(other.Vertices[i],positions[i])<=1e-8f)) return false;
                 return true;
             }
             var shared=candidates.FirstOrDefault(Same);
@@ -337,6 +340,8 @@ internal sealed class SceneData
                 shared=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts){Normals=normals.ToArray(),UV2=uv2.ToArray()};
                 candidates.Add(shared);
             }
+            if(!shared.UV2.SequenceEqual(uv2)) node.BatchUV2=uv2.ToArray();
+            if(!shared.Normals.SequenceEqual(normals)) node.BatchNormals=normals.ToArray();
             node.Geometry=shared;
             node.FirstPart=node.PartCount=0;
         }

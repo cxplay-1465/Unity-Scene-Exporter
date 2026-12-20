@@ -108,7 +108,7 @@ internal static class Exporter
                 : null;
             nodes.Add(new {name=n.Name,parent,bones,weights,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
-                vertices,uv=g?.UV??[],uv2=unreal!=null?g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?g?.Normals??[]:Array.Empty<Vector3>(),parts});
+                vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?n.BatchNormals??g?.Normals??[]:Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
         }
         try
