@@ -12,6 +12,9 @@ internal sealed record Preferences
 {
     public InspectorAction ExportAction { get; init; } = InspectorAction.Menu;
     public bool English { get; init; }
+    public bool ExportRig { get; init; }
+    public bool BindPose { get; init; } = true;
+    public bool ExportAnimations { get; init; } = true;
     public bool NameHints { get; init; }
     public bool LightTheme { get; init; }
     public double FogDistance {get;init;}

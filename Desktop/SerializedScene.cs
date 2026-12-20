@@ -154,6 +154,8 @@ internal sealed class Node
     public Quaternion Rotation = Quaternion.Identity;
     public Matrix4x4 World;
     public Geometry? Geometry;
+    public Geometry? BindGeometry;
+    public string? LevelPath;
     // Static batches may assign different lightmap charts or normals to instances.
     public Vector2[]? BatchUV2;
     public Vector3[]? BatchNormals;
@@ -193,7 +195,7 @@ internal sealed class SceneData
         {
             if (entry.Type != 1) continue;
             using var r = file.Object(entry);
-            var node = new Node { Id = id };
+            var node = new Node { Id = id, LevelPath=path };
             var refs = new Reference[AssetFile.Count(r, 10000)];
             for (int i = 0; i < refs.Length; i++) refs[i] = AssetFile.Pointer(r);
             r.ReadInt32();
@@ -372,7 +374,8 @@ internal sealed class SceneData
         }
         foreach (var id in nodes.Values.SelectMany(n=>n.Bones))
             if (transforms.TryGetValue(id,out var joint)) MarkBone(joint);
-        bool NamedJoint(Node n)=>n.Name.StartsWith("BN_",StringComparison.OrdinalIgnoreCase);
+        bool NamedJoint(Node n)=>n.Name.StartsWith("BN_",StringComparison.OrdinalIgnoreCase) ||
+            n.Name.StartsWith("lnk_",StringComparison.OrdinalIgnoreCase);
         while (joints.TryDequeue(out var joint))
         {
             if (!NamedJoint(joint)) continue;
@@ -412,6 +415,7 @@ internal sealed class SceneData
                 }
                 return sum>0?new(d.Index,offset/sum):d;
             }
+            node.BindGeometry=g;
             node.Geometry=g with {Vertices=vertices,Normals=[],
                 Shapes=g.Shapes.Select(s=>s with {Deltas=s.Deltas.Select(PoseDelta).ToArray()}).ToArray()};
             node.Posed=true;

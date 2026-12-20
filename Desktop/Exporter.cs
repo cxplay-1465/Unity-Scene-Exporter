@@ -32,7 +32,7 @@ internal static class Exporter
         return value.Length==0?"Object":value;
     }
 
-    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null)
+    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null,bool bindPose=true,bool animations=true)
     {
         Directory.CreateDirectory(directory);
         string name=Safe(root.Name);
@@ -75,22 +75,34 @@ internal static class Exporter
             if (!ids.TryGetValue(joint,out int id)) ids[joint]=id=ids.Count;
             return id;
         }
-        object[] Skeleton(Node mesh)
+        var sources=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static float[] Matrix(Matrix4x4 m)=>[m.M11,m.M12,m.M13,m.M21,m.M22,m.M23,m.M31,m.M32,m.M33,m.M41,m.M42,m.M43];
+        object[] Skeleton(Node mesh,out bool useBind)
         {
+            useBind=false;
             if (!rig || mesh.Skeleton.Length==0 || !Matrix4x4.Invert(mesh.World,out var inverse)) return [];
+            var rest=new Dictionary<Node,Matrix4x4>();
+            if(bindPose && mesh.BindGeometry is Geometry raw)
+                for(int i=0;i<mesh.Skeleton.Length;i++)
+                    if(Matrix4x4.Invert(Matrix4x4.Transpose(raw.Bind[i]),out var m) && float.IsFinite(m.GetDeterminant()))
+                        rest[mesh.Skeleton[i]]=m;
+            if(!mesh.Skeleton.All(rest.ContainsKey)) rest.Clear();
+            useBind=rest.Count>0;
+            if(animations && mesh.LevelPath!=null) sources.Add(mesh.LevelPath);
             var joints=new HashSet<Node>();
             foreach (var weighted in mesh.Skeleton)
                 for(Node? joint=weighted;joint!=null && joints.Add(joint);joint=joint.BoneParent) {}
             return joints.Select(joint=>{
                 var local=joint.World*inverse;
-                if(!Matrix4x4.Decompose(local,out _,out var rotation,out _)) rotation=Quaternion.Identity;
                 return (object)new {id=Id(joint),name=joint.Name,parent=joint.BoneParent==null?-1:Id(joint.BoneParent),
-                    position=local.Translation,rotation};
+                    scene=Matrix(local),rest=Matrix(rest.GetValueOrDefault(joint,local)),
+                    joint.Position,joint.Rotation,joint.Scale};
             }).ToArray();
         }
         void Add(Node n,int parent)
         {
-            var g=n.Geometry;
+            var bones=Skeleton(n,out bool useBind);
+            var g=useBind?n.BindGeometry:n.Geometry;
             int index=nodes.Count;
             var vertices=g?.Vertices??[];
             if (n.PartCount>0 && Matrix4x4.Invert(n.World,out var inverse))
@@ -101,7 +113,6 @@ internal static class Exporter
                     scale=m?.Base?.Scale??Vector2.One,offset=m?.Base?.Offset??Vector2.Zero,
                     color=new {r=1,g=1,b=1,a=1}};
             }).ToArray();
-            var bones=Skeleton(n);
             var weights=bones.Length>0 && g!=null
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
@@ -116,7 +127,7 @@ internal static class Exporter
             Add(root,-1);
             string json=Path.Combine(temp.FullName,"scene.json");
             using (var stream=File.Create(json))
-                JsonSerializer.Serialize(stream,new {nodes,format,unreal},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
+                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,clips=ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
             var start=new ProcessStartInfo(blender) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
             foreach (var arg in new[]{"--background","--factory-startup","--python-exit-code","1","--python",Path.Combine(AppContext.BaseDirectory,"export.py"),"--",json,output})
                 start.ArgumentList.Add(arg);
@@ -126,8 +137,33 @@ internal static class Exporter
             process.WaitForExit();
             if (process.ExitCode!=0 || (format!=2 && !File.Exists(output+".fbx")) || (format!=1 && !File.Exists(output+".blend")))
                 throw new IOException("Blender: "+stderr.Result+stdout.Result);
-            return output+(format==1?".fbx":format==2?".blend":".fbx + .blend");
+            string report=Path.Combine(temp.FullName,"actions.txt");
+            return output+(format==1?".fbx":format==2?".blend":".fbx + .blend")+(File.Exists(report)?" · "+File.ReadAllText(report):"");
         }
         finally { temp.Delete(true); }
+    }
+
+    static IEnumerable<object> ClipSources(HashSet<string> levels)
+    {
+        var files=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var level in levels)
+        {
+            var dir=Path.GetDirectoryName(Path.GetFullPath(level))!;
+            files.Add(level);
+            files.Add(Path.Combine(dir,"resources.assets"));
+            using var scene=new AssetFile(level);
+            foreach(var file in scene.External.Where(f=>f.EndsWith(".assets",StringComparison.OrdinalIgnoreCase)))
+                files.Add(Path.Combine(dir,Path.GetFileName(file)));
+        }
+        foreach(var path in files.Where(File.Exists))
+        {
+            AssetFile asset;
+            try { asset=new AssetFile(path); }
+            catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException) { continue; }
+            using(asset)
+                foreach(var e in asset.Entries.Values)
+                    if(e.Type==74 && e.Size is >1400 and <=67108864)
+                        yield return new {path,e.Start,e.Size};
+        }
     }
 }

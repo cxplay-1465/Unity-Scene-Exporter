@@ -33,11 +33,19 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 
 Enable **Rig** for an editable armature per shared skeleton. The scene pose becomes the rest pose. Unsupported meshes fall back to static export.
 
+### Character export
+
+Enable **Export rig** and **Bind Pose** to use the inverse Unity bind matrices as the skeleton rest pose. Disable Bind Pose to keep the current scene pose as rest. The original bind pose may be crouched. Blend Shapes become relative keys.
+
+**AnimationClips + Scene Pose** exports compatible Generic transform tracks from the level, resources and referenced asset files. Tested with Blender 5.3.1 and Unity 2022.3. Select the armature, then choose a saved action in Dope Sheet → Action Editor. Unlink the action before clearing pose transforms. For FBX imports choose the armature action, not the shape key track.
+
+Matching uses bone paths and requires at least 80% skeleton coverage. Clips shared across characters may appear. Partial tracks, Humanoid muscle retargeting, animated shape weights, Animator transitions and runtime IK are outside this preview. Export one character at a time for FBX.
+
 ## Compatibility
 
 Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
 
-The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. By default skinned meshes export as static geometry with the scene pose baked where supported. Animation clips, blend shapes, Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
+The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. By default skinned meshes export as static geometry with the scene pose baked where supported. Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
 
 ## Build from source
 
@@ -61,7 +69,8 @@ For bug reports, include the viewer version, Unity build version, level number, 
 - Выберите объект мышью или через **Scene Hierarchy**. Клавиша **F** приближает камеру. Для поиска источников звука введите `AudioSource`.
 - ПКМ управляет обзором, СКМ сдвигает камеру. В полёте используйте WASD, Q/E для высоты и Shift для ускорения. Колесо меняет скорость полёта или расстояние на орбите.
 - В **Inspector** можно посмотреть материалы, текстуры и параметры. Потяните за левый край панели, чтобы изменить ширину.
-- **Экспорт меша** сохраняет одну модель. **Экспорт ветки** помещает корень в начало координат и сохраняет локальные трансформации потомков. Результат появится в `Exported/<Game_Data>/Meshes/` рядом с программой. Включите «Риг · поза сцены» для экспорта общей арматуры для мешей одного скелета. Исходной позой служит поза сцены.
+- **Экспорт меша** сохраняет одну модель. **Экспорт ветки** помещает корень в начало координат и сохраняет локальные трансформации потомков. Результат появится в `Exported/<Game_Data>/Meshes/` рядом с программой. Включите «Экспортировать риг». Флажок Bind Pose задаёт исходную позу привязки. Без него исходной станет поза сцены.
+- «Анимации + поза сцены» добавляет совместимые клипы Generic и Scene Pose. В Blender выберите арматуру и откройте список действий в Dope Sheet → Action Editor. Перед сбросом позы отвяжите действие крестиком. В FBX выбирайте дорожку арматуры. Возможны клипы других персонажей с общим скелетом. Humanoid и анимация весов Blend Shapes пока не поддерживаются.
 - Нужна поддержка OpenGL 3.3. Флажок «Добавлять» позволяет совместить уровни. В списке слева доступны ресурсы загруженных сцен. В окне просмотра H скрывает ветку, / изолирует, Alt+H возвращает видимость.
 
 - **Assets** показывает ресурсы загруженных сцен. Двойной щелчок открывает плитку, Esc возвращает к списку. В **Global** можно искать по файлам игры и сохранять текстуры и аудио отдельно.

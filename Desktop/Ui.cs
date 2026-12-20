@@ -74,7 +74,10 @@ internal static class Ui
         resources["UI48"]=English?"Isolate":"Изоляция";
         resources["UI49"]=English?"All":"Все";
         resources["UI50"]=English?"Frame   ·   F":"В фокус   ·   F";
-        resources["UI51"]=English?"Rig · scene pose":"Риг · поза сцены";
+        resources["UI51"]=English?"Export rig":"Экспортировать риг";
+        resources["BindLabel"]=English?"Bind Pose as rest pose":"Исходная поза · Bind Pose";
+        resources["BindTip"]=English?"Uncheck to use the scene pose as rest pose":"Снимите флажок для использования позы сцены как исходной";
+        resources["ClipsLabel"]=English?"AnimationClips + Scene Pose":"Анимации + поза сцены";
         resources["UI52"]=English?"Build armatures for supported meshes":"Создать арматуру для каждого поддерживаемого меша";
         resources["ActionLabel"]=English?"Export button in Inspector":"Кнопка экспорта в Inspector";
         resources["QuickQueue"]=English?"Quick add to queue":"Быстрое добавление в очередь";

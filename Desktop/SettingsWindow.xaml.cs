@@ -58,6 +58,7 @@ internal partial class SettingsWindow : UserControl
         try
         {
             var result = new Preferences {
+                ExportRig=Result.ExportRig, BindPose=Result.BindPose, ExportAnimations=Result.ExportAnimations,
                 English=UiLanguage.SelectedIndex==1,
                 NameHints=NameHints.IsChecked==true,
                 LightTheme = Theme.SelectedIndex == 1,

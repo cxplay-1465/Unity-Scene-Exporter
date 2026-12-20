@@ -291,9 +291,9 @@ public partial class MainWindow
         UnrealTools.Visibility=ue?Visibility.Visible:Visibility.Collapsed;
         Destination.Text=ExportDirectory();
     }
-    record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights,UnrealOptions? Unreal)
+    record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights,UnrealOptions? Unreal,bool BindPose,bool Animations)
     {
-        public override string ToString()=>(Unreal==null?"":"UE · "+(Unreal.Hull?"UCX · ":"")+(Unreal.LightUV?"UV2 · ":""))+Root.Name+"   ·   "+(Branch?(Ui.English?"branch":"ветка"):(Ui.English?"mesh":"меш"))+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?(Ui.English?" · rig":" · риг"):"")+(Maps?(Ui.English?" · textures":" · текстуры"):"")+(Lights?(Ui.English?" · lights":" · свет"):"")+"   ·   "+Target;
+        public override string ToString()=>(Unreal==null?"":"UE · "+(Unreal.Hull?"UCX · ":"")+(Unreal.LightUV?"UV2 · ":""))+Root.Name+"   ·   "+(Branch?(Ui.English?"branch":"ветка"):(Ui.English?"mesh":"меш"))+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?(BindPose?" · Bind Pose":" · Scene Pose")+(Animations?" + Actions":""):"")+(Maps?(Ui.English?" · textures":" · текстуры"):"")+(Lights?(Ui.English?" · lights":" · свет"):"")+"   ·   "+Target;
     }
     void Enqueue(object sender,RoutedEventArgs e)
     {
@@ -310,7 +310,7 @@ public partial class MainWindow
     {
         if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return null; }
         var ue=Profile.SelectedIndex==1?new UnrealOptions(Prefixes.IsChecked==true,Hull.IsChecked==true,LightUV.IsChecked==true):null;
-        return new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue);
+        return new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue,BindRest.IsChecked==true,Clips.IsChecked==true);
     }
     void RemoveJob(object sender,RoutedEventArgs e)
     {
@@ -346,7 +346,7 @@ public partial class MainWindow
         {
             Status.Text=(Ui.English?$"Export {++i}/{jobs.Length} · {job.Root.Name}":$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}");
             try {
-                var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights,job.Unreal));
+                var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights,job.Unreal,job.BindPose,job.Animations));
                 lastOutput=job.Target;
                 ResultLog.Text+=result+"\n";
                 for(int j=0;j<Queue.Items.Count;j++)

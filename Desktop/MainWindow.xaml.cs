@@ -30,6 +30,9 @@ public partial class MainWindow : Window
     void ApplyPreferences()
     {
         Ui.Apply(Resources,preferences);
+        Rig.IsChecked=preferences.ExportRig;
+        BindRest.IsChecked=preferences.BindPose;
+        Clips.IsChecked=preferences.ExportAnimations;
         preferences.ApplyTheme(this);
         blender = string.IsNullOrWhiteSpace(preferences.BlenderPath) ? Exporter.Blender() ?? "" : preferences.BlenderPath;
         View.FogDistance=(float)Math.Clamp(preferences.FogDistance,0,500);
@@ -129,6 +132,13 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ApplyPreferences();
+        foreach(var option in new[]{Rig,BindRest,Clips})
+            option.Click+=(_,_)=>{
+                preferences=preferences with {ExportRig=Rig.IsChecked==true,
+                    BindPose=BindRest.IsChecked==true,ExportAnimations=Clips.IsChecked==true};
+                try { preferences.Save(); }
+                catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { Status.Text=ex.Message; }
+            };
         PreviewKeyDown += (_,e)=> { if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control) { e.Handled=true; OpenSettings(this,null); } };
         Host.Child=View;
         Mode.ItemsSource=Enum.GetValues<Shading>();

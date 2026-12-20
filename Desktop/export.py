@@ -128,6 +128,206 @@ def create_object(node):
     return obj
 
 
+import math
+import struct
+import zlib
+from collections import defaultdict
+from bisect import bisect_right
+
+def unity_matrix(m):
+    result = Matrix((m[:3], m[3:6], m[6:9])).transposed()
+    result = (basis @ result @ basis.transposed()).to_4x4()
+    result.translation = unit * (basis @ Vector(m[9:]))
+    return result
+
+
+def trs(p, q, s):
+    result = Matrix.LocRotScale(Vector(p) * unit, Quaternion((q[3], *q[:3])).normalized(), Vector(s))
+    return basis.to_4x4() @ result @ basis.transposed().to_4x4()
+
+
+def paths_for(bones):
+    paths = {}
+    for key in bones:
+        parts = []
+        current = key
+        while current in bones and len(parts) < len(bones):
+            parts.insert(0, bones[current]["name"])
+            path = zlib.crc32("/".join(parts).encode())
+            if paths.setdefault(path, key) != key:
+                paths[path] = None
+            current = bones[current]["parent"]
+    return paths
+
+
+def bindings(file, entry, paths):
+    # Unity 2022.3 generic muscle clip, 28-byte GenericBinding records.
+    base, size = entry["start"], entry["size"]
+    file.seek(base)
+    length = struct.unpack("<I", file.read(4))[0]
+    if length > 4096:
+        return
+    name = file.read(length).decode("utf8", "replace")
+    start = (length + 7) & ~3
+    file.seek(base + start)
+    header = file.read(68)
+    if header[0] or any(header[4:32]):
+        return
+    offset = start + struct.unpack_from("<I", header, 64)[0] - 320
+    if not start + 1332 < offset < size - 4:
+        return
+    file.seek(base + offset)
+    count = struct.unpack("<I", file.read(4))[0]
+    if not 0 < count <= 16384 or offset + 4 + 28 * count > size:
+        return
+    tracks, index = {}, 0
+    for path, attr, typ in struct.iter_unpack("<II12xI4x", file.read(28 * count)):
+        width = {1:3, 2:4, 3:3, 4:3}.get(attr) if typ == 4 else 1
+        if not width or typ == 95:
+            return
+        key = paths.get(path)
+        if key is not None and typ == 4 and attr in (1, 2, 3):
+            tracks.setdefault(key, {})[attr] = (index, width)
+        index += width
+    if len(tracks) < max(2, math.ceil(0.8 * len(set(paths.values()) - {None}))) or not any(2 in v for v in tracks.values()):
+        return
+    file.seek(base)
+    return name, tracks, decode_curves(file.read(size), start, index)
+
+
+def decode_curves(data, start, channels):
+    # Streamed keys store a cubic polynomial per segment, followed by dense and constant curves.
+    pos = start + 1328
+    words = struct.unpack_from("<I", data, pos)[0]
+    pos += 4
+    end = pos + words * 4
+    streamed, frames, dense, rate, begin, samples = struct.unpack_from("<IIIffI", data, end)
+    if streamed + dense > channels or samples != frames * dense:
+        raise ValueError("curve layout")
+    dense_pos = end + 24
+    const_pos = dense_pos + samples * 4 + 4
+    constants = struct.unpack_from("<I", data, const_pos - 4)[0]
+    if constants + streamed + dense != channels:
+        raise ValueError("channel count")
+    first, last = struct.unpack_from("<ff", data, const_pos + constants * 4)
+    if not 0 < last - first <= 600 or not 1 <= rate <= 240:
+        raise ValueError("clip timing")
+    keys = defaultdict(list)
+    while pos < end:
+        time, count = struct.unpack_from("<fI", data, pos)
+        pos += 8
+        if count > streamed or pos + count * 20 > end:
+            raise ValueError("streamed frame")
+        for _ in range(count):
+            index, a, b, c, value = struct.unpack_from("<I4f", data, pos)
+            keys[index].append((time, a, b, c, value))
+            pos += 20
+
+    def sample(index, t):
+        if index < streamed:
+            curve = keys[index]
+            k = max(0, bisect_right(curve, (t + 1e-6, math.inf)) - 1)
+            time, a, b, c, value = curve[k]
+            dt = max(0, t - time)
+            if time < -1e20 or k == len(curve)-1 or not math.isfinite(c):
+                return value
+            return ((a * dt + b) * dt + c) * dt + value
+        index -= streamed
+        if index < dense:
+            x = max(0, min(frames-1, (t-begin)*rate))
+            i = int(x)
+            left = struct.unpack_from("<f", data, dense_pos + 4*(i*dense + index))[0]
+            right = struct.unpack_from("<f", data, dense_pos + 4*(min(i+1, frames-1)*dense + index))[0]
+            return left + (right-left)*(x-i)
+        return struct.unpack_from("<f", data, const_pos + 4*(index-dense))[0]
+    return first, last, rate, sample
+
+
+def write_actions(rig, names, bones, scene, rest):
+    if not document.get("animations"):
+        return
+    paths = paths_for(bones)
+    data = rig.animation_data_create()
+    fps = bpy.context.scene.render.fps
+    transforms = {}
+    for key, name in names.items():
+        bone = bones[key]
+        parent = bone["parent"]
+        actual = rig.data.bones[name].matrix_local
+        correction = rest[key].inverted_safe() @ actual
+        local = scene[key]
+        p = tuple(vector(bone["position"]))
+        q = tuple(bone["rotation"][axis] for axis in "xyzw")
+        s = tuple(vector(bone["scale"]))
+        if parent in names:
+            local = scene[parent].inverted_safe() @ local
+            parent_rest = rest[parent]
+        else:
+            parent_rest = Matrix.Identity(4)
+        left = actual.inverted_safe() @ parent_rest @ local @ trs(p,q,s).inverted_safe()
+        transforms[key] = left, correction, (p,q,s)
+
+    def bake(title, tracks, timing=None):
+        first,last,rate,sample = timing or (0,0,1,None)
+        steps = round((last-first)*rate)
+        if steps * len(tracks) > 2000000:
+            raise ValueError("clip too large")
+        action = bpy.data.actions.new(title)
+        action.use_fake_user = True
+        slot = action.slots.new('OBJECT', rig.name)
+        bag = action.layers.new('Pose').strips.new(type='KEYFRAME').channelbags.new(slot)
+        try:
+            for key, (left,right,defaults) in transforms.items():
+                track = tracks.get(key,{})
+                pose = rig.pose.bones[names[key]]
+                previous = None
+                values = [[] for _ in range(10)]
+                for step in range(steps+1 if track else 1):
+                    t = min(last, first + step/rate)
+                    xyz = list(defaults)
+                    for attr,(index,width) in track.items():
+                        xyz[attr-1] = tuple(sample(index+j,t) for j in range(width))
+                    p,q,s = (left @ trs(*xyz) @ right).decompose()
+                    if previous is not None and previous.dot(q)<0:
+                        q.negate()
+                    previous = q
+                    for row,value in zip(values, (*p,*q,*s)):
+                        if not math.isfinite(value):
+                            raise ValueError("invalid pose")
+                        row.extend((1+(t-first)*fps, value))
+                for i,row in enumerate(values):
+                    prop,axis = ('location',i) if i<3 else ('rotation_quaternion',i-3) if i<7 else ('scale',i-7)
+                    curve = bag.fcurves.new(pose.path_from_id(prop), index=axis)
+                    if max(row[1::2])-min(row[1::2]) < 1e-7:
+                        row = row[:2]
+                    curve.keyframe_points.add(len(row)//2)
+                    curve.keyframe_points.foreach_set("co",row)
+                    for point in curve.keyframe_points:
+                        point.interpolation = 'LINEAR'
+                    curve.update()
+        except Exception:
+            bpy.data.actions.remove(action)
+            raise
+        action_names.append(action.name)
+        return action
+
+    bake("Scene Pose", {})
+    by_file = defaultdict(list)
+    for entry in document["clips"]:
+        by_file[entry["path"]].append(entry)
+    for path, entries in by_file.items():
+        with open(path, "rb") as file:
+            for entry in entries:
+                try:
+                    clip = bindings(file, entry, paths)
+                    if clip:
+                        bake(*clip)
+                except (ValueError, IndexError, struct.error, OverflowError) as error:
+                    print("Skipped clip", entry["start"], error)
+    data.action = None
+
+
+
 def attach_rig(parts):
     first = parts[0][0]
     armature = bpy.data.armatures.new(first.name + "_Rig")
@@ -141,6 +341,7 @@ def attach_rig(parts):
     rig.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
     edits, names, parents = {}, {}, {}
+    bones, scene, rest = {}, {}, {}
     for obj, node in parts:
         relative = inverse @ obj.matrix_world
         for bone in node["bones"]:
@@ -148,9 +349,11 @@ def attach_rig(parts):
             if key in edits:
                 continue
             edit = armature.edit_bones.new(bone["name"])
-            edit.head = relative @ (unit * (basis @ vector(bone["position"])))
-            q = Quaternion(tuple(bone["rotation"][axis] for axis in "wxyz"))
-            rotation = relative.to_3x3() @ basis @ q.to_matrix() @ basis.transposed()
+            bones[key] = bone
+            scene[key] = relative @ unity_matrix(bone["scene"])
+            rest[key] = relative @ unity_matrix(bone["rest"])
+            edit.head = rest[key].translation
+            rotation = rest[key].to_quaternion().to_matrix()
             edit.tail = edit.head + rotation.col[1].normalized() * (0.08 * unit)
             edit.align_roll(rotation.col[2])
             edits[key] = edit
@@ -177,6 +380,7 @@ def attach_rig(parts):
         obj.parent = rig
         obj.matrix_parent_inverse = inverse
         obj.matrix_basis = world
+    write_actions(rig,names,bones,scene,rest)
     rig.select_set(False)
 
 
@@ -240,8 +444,11 @@ for node in document["nodes"]:
     parents.append((obj, Matrix.Identity(4)))
 
 bpy.context.view_layer.update()
+action_names = []
 link_skeletons(skinned)
 bpy.context.view_layer.update()
+if skinned and document.get("animations"):
+    (source.parent / "actions.txt").write_text("Actions: " + ", ".join(action_names), encoding="utf-8")
 
 if ue:
     for obj in list(bpy.context.scene.objects):
@@ -291,7 +498,9 @@ if fmt != 2:
         object_types={"EMPTY", "MESH", "ARMATURE", "LIGHT"},
         add_leaf_bones=False,
         use_mesh_modifiers=False,
-        bake_anim=False,
+        bake_anim=bool(action_names),
+        bake_anim_use_nla_strips=False,
+        bake_anim_use_all_actions=True,
         path_mode="RELATIVE",
         **(dict(axis_forward="Y", axis_up="Z", apply_unit_scale=True,
                 apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE",

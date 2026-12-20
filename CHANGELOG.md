@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.2 · Bind Pose and AnimationClip
+
+- Restore bind geometry and bone transforms, or choose the scene pose. Rig options persist between runs and are captured per job.
+- Export supported Unity 2022.3 Generic position, quaternion and scale curves to Blender Actions and FBX takes. The export log lists actions, including Scene Pose. Bone-path matching is approximate. No Humanoid retargeting or animated shape weights.
+- Добавлен выбор исходной позы привязки или позы сцены. Настройки рига запоминаются и сохраняются в заданиях очереди.
+- Совместимые клипы Generic из Unity 2022.3 экспортируются в Actions и FBX. Список действий доступен в журнале экспорта. Подбор по путям костей приблизительный. Humanoid и анимация весов морфов пока не поддерживаются.
+
 ## 1.6.0-preview.1 · Inspector and Blend Shapes
 
 - Settings → Export controls the Inspector button. Queue the selection, export it immediately, or open the queue (default). Quick actions use a branch for scene parents and a single mesh in Assets. Immediate export leaves queued jobs intact.
