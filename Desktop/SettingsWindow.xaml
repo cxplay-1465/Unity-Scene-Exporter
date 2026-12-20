@@ -38,6 +38,12 @@
    <Slider x:Name="Fov" Minimum="35" Maximum="110" IsSnapToTickEnabled="True"/>
   </DockPanel>
   <TextBlock Text="{DynamicResource UI13}" FontSize="18" FontWeight="SemiBold" Margin="0,22,0,12"/>
+  <TextBlock Text="{DynamicResource ActionLabel}"/>
+  <ComboBox x:Name="ActionChoice" Padding="7" Margin="0,5,0,12">
+   <ComboBoxItem Content="{DynamicResource QuickQueue}"/>
+   <ComboBoxItem Content="{DynamicResource QuickExport}"/>
+   <ComboBoxItem Content="{DynamicResource ExportMenu}"/>
+  </ComboBox>
   <TextBlock Text="{DynamicResource UI66}"/>
   <DockPanel Margin="0,5,0,4">
    <Button DockPanel.Dock="Right" Content="{DynamicResource UI67}" Click="BrowseFolder" Padding="12,5" Margin="8,0,0,0"/>

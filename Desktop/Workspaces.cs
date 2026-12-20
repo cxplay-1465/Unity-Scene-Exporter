@@ -144,7 +144,15 @@ public partial class MainWindow
     void ResizeLeft(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
         =>Sidebar.Width=Math.Clamp(Sidebar.ActualWidth+e.HorizontalChange,190,Math.Clamp(ActualWidth-Inspector.ActualWidth-300,190,460));
     void Navigate(object sender,RoutedEventArgs e)=>Go((string)((Button)sender).Content);
-    void ShowExport(object sender,RoutedEventArgs e)=>Go("Export");
+    void ShowExport(object sender,RoutedEventArgs e)
+    {
+        if(preferences.ExportAction is not (InspectorAction.Queue or InspectorAction.Export))
+        { Go("Export"); return; }
+        if(selected==null || busy) return;
+        bool branch=page!="Assets" && (selected.Geometry==null || selected.Children.Count>0);
+        if(preferences.ExportAction==InspectorAction.Queue) AddJob(selected,branch);
+        else if(CreateJob(selected,branch) is Job job) RunQueue(job,e);
+    }
     (double yaw,double pitch,double distance,Point3D center,bool fly,double speed,string nav,string hint) saved;
     void Go(string target)
     {
@@ -293,12 +301,16 @@ public partial class MainWindow
     }
     bool AddJob(Node n,bool branch)
     {
-        if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return false; }
-        var ue=Profile.SelectedIndex==1?new UnrealOptions(Prefixes.IsChecked==true,Hull.IsChecked==true,LightUV.IsChecked==true):null;
-        var job=new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue);
+        if(CreateJob(n,branch) is not Job job) return false;
         Queue.Items.Add(job);
         Status.Text=(Ui.English?"Queued ":"В очереди ")+Queue.Items.Count+" · "+n.Name;
         return true;
+    }
+    Job? CreateJob(Node n,bool branch)
+    {
+        if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return null; }
+        var ue=Profile.SelectedIndex==1?new UnrealOptions(Prefixes.IsChecked==true,Hull.IsChecked==true,LightUV.IsChecked==true):null;
+        return new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue);
     }
     void RemoveJob(object sender,RoutedEventArgs e)
     {
@@ -315,7 +327,7 @@ public partial class MainWindow
     }
     async void RunQueue(object sender,RoutedEventArgs e)
     {
-        if(busy || Queue.Items.Count==0) return;
+        if(busy || (sender is not Job && Queue.Items.Count==0)) return;
         if(!File.Exists(blender))
         {
             var dialog=new Microsoft.Win32.OpenFileDialog { Filter="Blender|blender.exe" };
@@ -329,6 +341,7 @@ public partial class MainWindow
         ResultLog.Text="";
         Job[] jobs=sender is Job quick?[quick]:Queue.Items.Cast<Job>().ToArray();
         int i=0;
+        string? failure=null;
         foreach(var job in jobs)
         {
             Status.Text=(Ui.English?$"Export {++i}/{jobs.Length} · {job.Root.Name}":$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}");
@@ -336,13 +349,14 @@ public partial class MainWindow
                 var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights,job.Unreal));
                 lastOutput=job.Target;
                 ResultLog.Text+=result+"\n";
-                Queue.Items.Remove(job);
-            } catch(Exception ex) { ResultLog.Text+=job.Root.Name+" · "+ex.Message+"\n"; }
+                for(int j=0;j<Queue.Items.Count;j++)
+                    if(ReferenceEquals(Queue.Items[j],job)) { Queue.Items.RemoveAt(j); break; }
+            } catch(Exception ex) { failure=job.Root.Name+" · "+ex.Message; ResultLog.Text+=failure+"\n"; }
         }
         busy=false;
         Remove.IsEnabled=Run.IsEnabled=true;
         Actions.IsEnabled=selected!=null;
         if(Scenes.IsEnabled) Progress.Visibility=Visibility.Collapsed;
-        Status.Text=(Ui.English?$"Export complete · remaining jobs {Queue.Items.Count}":$"Экспорт завершён · осталось в очереди {Queue.Items.Count}");
+        Status.Text=failure??(Ui.English?$"Export complete · remaining jobs {Queue.Items.Count}":$"Экспорт завершён · осталось в очереди {Queue.Items.Count}");
     }
 }

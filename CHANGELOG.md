@@ -1,3 +1,14 @@
+# Development
+
+## 1.6.0-preview.1 · Inspector and Blend Shapes
+
+- Settings → Export controls the Inspector button. Queue the selection, export it immediately, or open the queue (default). Quick actions use a branch for scene parents and a single mesh in Assets. Immediate export leaves queued jobs intact.
+- Inspector lists Blend Shape frames and their full weights. FBX and BLEND export sparse position offsets as relative shape keys in the mesh pose. Multi-frame channels become separate keys. Normal and tangent deltas, animated weights and clip playback are not included.
+- Verified 15 shape keys and one armature after opening BLEND and importing FBX in Blender 5.3.1.
+
+- Настройки → Экспорт задают действие кнопки Inspector. Добавляйте в очередь, экспортируйте сразу или открывайте меню очереди (по умолчанию). Для родителя в сцене берётся ветка, в Assets — отдельный меш. Быстрый экспорт оставляет очередь без изменений.
+- Inspector показывает кадры Blend Shapes и их полные веса. В FBX и BLEND переносятся смещения вершин в позе модели. Кадры одного канала становятся отдельными ключами. Изменения нормалей и тангенсов, анимация весов и воспроизведение клипов пока не поддерживаются.
+
 # Changelog
 
 ## 1.5.0 · Rendering and camera

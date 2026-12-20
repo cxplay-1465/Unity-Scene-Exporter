@@ -162,8 +162,11 @@ internal sealed class Node
     public override string ToString() => Name + (Components.Contains(82) ? "  [Audio]" : "");
 }
 
+internal readonly record struct MorphDelta(int Index,Vector3 Offset);
+internal sealed record Morph(string Name,float Weight,MorphDelta[] Deltas);
 internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, int[][] Parts)
 {
+    public Morph[] Shapes=[];
     public Vector3[] Normals=[];
     public Vector2[] UV2=[];
     public Matrix4x4[] Bind = [];
@@ -396,7 +399,21 @@ internal sealed class SceneData
                 }
                 vertices[i]=sum>0?vertices[i]/sum:g.Vertices[i];
             }
-            node.Geometry=g with {Vertices=vertices,Normals=[]};
+            // Bake displacement vectors in the same pose as the base mesh, without translation.
+            MorphDelta PoseDelta(MorphDelta d)
+            {
+                var offset=Vector3.Zero;
+                float sum=0;
+                foreach(var (index,weight) in g.Influences[d.Index])
+                {
+                    if(index<0 || index>=matrices.Length || weight<=0) continue;
+                    offset+=Vector3.TransformNormal(d.Offset,matrices[index])*weight;
+                    sum+=weight;
+                }
+                return sum>0?new(d.Index,offset/sum):d;
+            }
+            node.Geometry=g with {Vertices=vertices,Normals=[],
+                Shapes=g.Shapes.Select(s=>s with {Deltas=s.Deltas.Select(PoseDelta).ToArray()}).ToArray()};
             node.Posed=true;
             if (node.Bones.Any(id=>!transforms.ContainsKey(id))) continue;
             node.Skeleton=node.Bones.Select(id=>transforms[id]).ToArray();
@@ -426,15 +443,47 @@ internal sealed class SceneData
             sub[i] = (r.ReadUInt32(), r.ReadUInt32(), r.ReadInt32(), r.ReadUInt32());
             r.BaseStream.Position += 32;
         }
-        AssetFile.SkipArray(r, 40);
-        AssetFile.SkipArray(r, 12);
+        var deltas=new MorphDelta[AssetFile.Count(r)];
+        for(int i=0;i<deltas.Length;i++)
+        {
+            var offset=AssetFile.Vector(r);
+            r.BaseStream.Position+=24; // normal and tangent deltas
+            deltas[i]=new(r.ReadInt32(),offset);
+        }
+        var frames=new (int Start,int Size)[AssetFile.Count(r)];
+        for(int i=0;i<frames.Length;i++)
+        {
+            frames[i]=(r.ReadInt32(),r.ReadInt32());
+            r.BaseStream.Position+=4;
+        }
         int shapeChannels = AssetFile.Count(r);
+        var channelsByFrame=new string?[frames.Length];
         for (int i = 0; i < shapeChannels; i++)
         {
-            AssetFile.String(r);
-            r.BaseStream.Position += 12;
+            string channel=AssetFile.String(r);
+            r.ReadUInt32();
+            int first=r.ReadInt32(), count=r.ReadInt32();
+            if(first<0 || count<0 || first>frames.Length-count) continue;
+            for(int j=0;j<count;j++)
+                channelsByFrame[first+j]=count==1?channel:$"{channel}_{j+1}";
         }
-        AssetFile.SkipArray(r, 4);
+        var weights=new float[AssetFile.Count(r)];
+        for(int i=0;i<weights.Length;i++) weights[i]=r.ReadSingle();
+        Geometry AttachShapes(Geometry mesh)
+        {
+            if(frames.Length==0) return mesh;
+            var shapes=new List<Morph>();
+            for(int i=0;i<frames.Length;i++)
+            {
+                var (start,size)=frames[i];
+                if(channelsByFrame[i] is not string key || start<0 || size<0 || start>deltas.Length-size) continue;
+                var dataSlice=deltas.AsSpan(start,size).ToArray();
+                if(dataSlice.Any(d=>(uint)d.Index>=mesh.Vertices.Length || !float.IsFinite(d.Offset.LengthSquared()))) continue;
+                shapes.Add(new(key,i<weights.Length && float.IsFinite(weights[i])?weights[i]:100,dataSlice));
+            }
+            mesh.Shapes=shapes.ToArray();
+            return mesh;
+        }
         var bind=new Matrix4x4[AssetFile.Count(r,65536)];
         float F()=>r.ReadSingle();
         for (int i=0;i<bind.Length;i++)
@@ -464,7 +513,7 @@ internal sealed class SceneData
         if (vertices==0 && index.Length==0)
         {
             AssetFile.Align(r);
-            return Compressed(r,name,sub);
+            return AttachShapes(Compressed(r,name,sub));
         }
         if (data.Length == 0 && vertices > 0) data = ReadStream(r, directory,unity6);
         if (vertices == 0 || channelCount == 0 || channels[0].Dim < 3 || index.Length == 0 || data.Length == 0)
@@ -531,7 +580,7 @@ internal sealed class SceneData
                     geometry.Influences[i][j]=((int)Component(13,i,j),channels[12].Dim==0?1:Component(12,i,j));
             }
         }
-        return geometry;
+        return AttachShapes(geometry);
     }
     static Geometry Compressed(BinaryReader r,string name,(uint First,uint Count,int Topology,uint Base)[] sub)
     {

@@ -118,7 +118,14 @@ def create_object(node):
         mesh.normals_split_custom_set_from_vertices(
             [basis @ vector(normal) for normal in node["normals"]]
         )
-    return bpy.data.objects.new(name, mesh)
+    obj = bpy.data.objects.new(name, mesh)
+    if node.get("shapes"):
+        obj.shape_key_add(name="Basis", from_mix=False)
+        for shape in node["shapes"]:
+            key = obj.shape_key_add(name=shape["name"], from_mix=False)
+            for delta in shape["deltas"]:
+                key.data[delta["index"]].co += unit * (basis @ vector(delta["offset"]))
+    return obj
 
 
 def attach_rig(parts):
@@ -283,6 +290,7 @@ if fmt != 2:
         filepath=str(output.with_name(output.name + ".fbx")),
         object_types={"EMPTY", "MESH", "ARMATURE", "LIGHT"},
         add_leaf_bones=False,
+        use_mesh_modifiers=False,
         bake_anim=False,
         path_mode="RELATIVE",
         **(dict(axis_forward="Y", axis_up="Z", apply_unit_scale=True,

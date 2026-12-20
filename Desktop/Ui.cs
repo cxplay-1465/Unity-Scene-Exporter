@@ -76,7 +76,14 @@ internal static class Ui
         resources["UI50"]=English?"Frame   ·   F":"В фокус   ·   F";
         resources["UI51"]=English?"Rig · scene pose":"Риг · поза сцены";
         resources["UI52"]=English?"Build armatures for supported meshes":"Создать арматуру для каждого поддерживаемого меша";
-        resources["UI53"]=English?"Export…":"Экспорт…";
+        resources["ActionLabel"]=English?"Export button in Inspector":"Кнопка экспорта в Inspector";
+        resources["QuickQueue"]=English?"Quick add to queue":"Быстрое добавление в очередь";
+        resources["QuickExport"]=English?"Quick export":"Быстрый экспорт";
+        resources["ExportMenu"]=English?"Open export queue":"Переход к меню очереди экспорта";
+        resources["UI53"]=prefs.ExportAction switch {
+            InspectorAction.Queue=>English?"Add to queue":"Добавить в очередь",
+            InspectorAction.Export=>English?"Export now":"Экспортировать сейчас",
+            _=>English?"Export…":"Экспорт…" };
         resources["UI54"]=English?"Exposure":"Экспозиция";
         resources["UI55"]=English?"RMB look   ·   WASD fly   ·   Q/E height   ·   Shift boost   ·   Wheel speed":"ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость";
         resources["UI56"]=English?"Preview   ↵":"Просмотр   ↵";

@@ -402,6 +402,8 @@ public partial class MainWindow : Window
         if (node.Geometry is Geometry g)
         {
             Section("Mesh Filter"); Link(g.Name,1);
+            if(g.Shapes.Length>0)
+                Label($"Blend Shapes · {g.Shapes.Length}\n"+string.Join("\n",g.Shapes.Select(s=>$"{s.Name} · {s.Weight:G4}%")));
             if(node.BakedMap is Map lm)
                 Label($"Lightmap · {lm.Name} · {lm.Width} × {lm.Height}"+(node.Baked==null?" (!)":""));
             Label((Ui.English?$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} vertices  ·  {g.Parts.Sum(p=>p.Length)/3:N0} tris · {g.Parts.Length} submeshes":$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Sum(p=>p.Length)/3:N0} треуг. · {g.Parts.Length} подмешей"));

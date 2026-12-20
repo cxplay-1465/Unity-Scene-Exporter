@@ -28,6 +28,7 @@ internal partial class SettingsWindow : UserControl
         FilterQuality.SelectedIndex=Math.Max(0,Array.IndexOf(new[]{1,2,4,8,16},settings.Anisotropy));
         Cull.IsChecked = settings.CullBackFaces;
         Folder.Text = settings.ExportRoot;
+        ActionChoice.SelectedIndex=Enum.IsDefined(settings.ExportAction)?(int)settings.ExportAction:2;
         Blender.Text = settings.BlenderPath;
         Fog.Value=settings.FogDistance;
         Fov.Value = settings.FieldOfView;
@@ -65,6 +66,7 @@ internal partial class SettingsWindow : UserControl
                 Anisotropy=new[]{1,2,4,8,16}[FilterQuality.SelectedIndex],
                 CullBackFaces = Cull.IsChecked == true,
                 ExportRoot = Folder.Text.Trim(),
+                ExportAction=(InspectorAction)ActionChoice.SelectedIndex,
                 BlenderPath = Blender.Text.Trim(),
                 FieldOfView = Fov.Value
             };

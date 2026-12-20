@@ -6,8 +6,11 @@ using System.Windows.Media;
 
 namespace UnitySceneExporter;
 
+internal enum InspectorAction { Queue, Export, Menu }
+
 internal sealed record Preferences
 {
+    public InspectorAction ExportAction { get; init; } = InspectorAction.Menu;
     public bool English { get; init; }
     public bool NameHints { get; init; }
     public bool LightTheme { get; init; }
