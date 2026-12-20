@@ -138,6 +138,7 @@ public partial class MainWindow
         compact=value;
         foreach(var el in new UIElement[]{TopBar,Sidebar,Inspector,LeftGrip,RightGrip,Toolbar,Footer,Status})
             el.Visibility=value?Visibility.Collapsed:Visibility.Visible;
+        SyncPanels();
         if(value && Host.IsVisible) View.Focus();
     }
     void ResizeLeft(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
@@ -174,6 +175,7 @@ public partial class MainWindow
         Visibility Show(bool v)=>v?Visibility.Visible:Visibility.Collapsed;
         HomePage.Visibility=Show(page=="Home");
         Workspace.Visibility=Show(assets || page=="Scene");
+        SyncPanels();
         ExportPage.Visibility=Show(page=="Export");
         SettingsPage.Visibility=Show(page=="Settings");
         foreach(Button b in Tabs.Children)

@@ -12,6 +12,8 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["DetachTip"]=English?"Open in a separate window":"Открыть в отдельном окне";
+        resources["DockTip"]=English?"Dock in main window":"Вернуть в главное окно";
         Hints=prefs.NameHints;
         resources["UI0"]=English?"All types":"Все типы";
         resources["UI1"]=English?"Small tiles":"Мелкие плитки";

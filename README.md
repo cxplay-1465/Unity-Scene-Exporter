@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.4.0 preview 6
+
+Use ↗ in Hierarchy, Assets or Inspector to open the panel in a separate window. Close it or press ↙ to dock it again. Window positions are remembered during the session.
+
+Кнопка ↗ отделяет боковую панель Hierarchy / Assets или Inspector. Закройте окно или нажмите ↙, чтобы вернуть панель. Положение окна запоминается до выхода из программы.
+
 ## 1.4.0 preview 5
 
 Settings → Interface language switches between Russian and English. Optional Russian name hints support searching the hierarchy, Assets and Global. Names on disk, in exports and on the clipboard are unchanged.
