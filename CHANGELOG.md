@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.4 · Animation playback
+
+- Play compatible Generic AnimationClips directly in the viewport. Scrub or step through frames, change speed from 0.25× to 2× and overlay skeleton lines. Closing playback restores the original geometry. The preview leaves queued exports untouched.
+- Global resets its type filter when switching games. Clip matching uses bone paths. Characters with a common skeleton may share results. Humanoid muscle curves and animated shape keys remain unsupported.
+- Воспроизведение совместимых AnimationClip в сцене, перемотка, покадровый шаг, скорость 0,25–2× и отображение скелета. После закрытия таймлайна восстанавливается исходная геометрия. Очередь экспорта не меняется.
+- При смене игры сбрасывается фильтр типа в Global. Поиск по путям костей может показывать клипы персонажей с общим скелетом. Анимация весов морфов и Humanoid пока не поддерживаются.
+
 ## 1.6.0-preview.3 · Global characters and shared textures
 
 - Browse prefab roots and skinned renderers from unpacked asset files without opening a level. Inspect Avatar and AnimatorController metadata. Filter Generic clips by rig and choose a subset per export job.

@@ -39,6 +39,10 @@ Open Global → Open _Data without a level. Choose Prefab or SkinnedMesh and ope
 
 Select a character in Scene, return to Global and enable Find clips for the selected character. Select individual clips before queueing an export or clear the filter to export all compatible clips. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
 
+### Animation preview
+
+Select a rigged mesh or character root in Scene. In Global enable **Find clips for the selected character**, select a compatible Generic clip and click **Play in Scene**. Use the timeline to scrub, step by frame, change speed or show the skeleton. Closing playback restores the scene. The preview affects compatible meshes under the selection only. Export settings are independent.
+
 ### Character export
 
 Enable **Export rig** and **Bind Pose** to use the inverse Unity bind matrices as the skeleton rest pose. Disable Bind Pose to keep the current scene pose as rest. The original bind pose may be crouched. Blend Shapes become relative keys.
@@ -84,6 +88,8 @@ For bug reports, include the viewer version, Unity build version, level number, 
 
 - Для просмотра персонажа без уровня откройте **Global → Открыть _Data без уровня → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. В Global включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
 - Общие PNG находятся в `<папка экспорта>/Exports/`. При переносе FBX сохраните относительное расположение папок. Ранее выгруженные текстуры остаются на месте.
+
+- Для просмотра анимации выберите персонажа в Scene, затем **Global → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.
 
 ## License
 

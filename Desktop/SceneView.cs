@@ -136,6 +136,7 @@ internal sealed partial class SceneView : GLControl
             return pow(max(vec3(0),hdr),vec3(1.0/2.2));
         }
         void main() {
+            if(pick==-2) { color=vec4(0.15,0.96,1.0,1.0); return; }
             vec4 base=texture(diffuse,tex);
             if(base.a<0.03) discard;
             if(pick>0) {
@@ -219,6 +220,9 @@ internal sealed partial class SceneView : GLControl
     }
     void FreeBuffers()
     {
+        EndMotion();
+        if(lineArray!=0) { GL.DeleteVertexArray(lineArray); GL.DeleteBuffer(lineBuffer); lineArray=lineBuffer=0; }
+        skinRanges.Clear();
         foreach(var b in buffers)
         {
             GL.DeleteBuffer(b.vbo);
@@ -351,6 +355,7 @@ internal sealed partial class SceneView : GLControl
             Matrix4x4.Invert(node.World,out var inverse);
             var transpose=Matrix4x4.Transpose(inverse);
             var box=Rect3D.Empty;
+            int firstVertex=vertices.Count/12;
             foreach(int i in Exporter.Parts(node))
             {
                 if(g.Parts[i].Length==0) continue;
@@ -405,6 +410,8 @@ internal sealed partial class SceneView : GLControl
                 list.Add(part);
             }
             if(!box.IsEmpty) bounds[node]=box;
+            if(node.Skeleton.Length>0 && vertices.Count/12>firstVertex)
+                skinRanges[node]=(vbo,firstVertex);
         }
         solid.Sort((a,b)=>a.Texture.CompareTo(b.Texture));
         GL.BindVertexArray(vao);
@@ -508,6 +515,7 @@ internal sealed partial class SceneView : GLControl
             if(PreviewNode!=null ? part.Owner!=PreviewNode : IsHidden(part.Owner)) return false;
             var v=part.Center-eye;
             float z=part.Depth=Vector3.Dot(forward,v);
+            if(animated.ContainsKey(part.Owner)) return true;
             return z+part.Radius>0 && MathF.Abs(Vector3.Dot(right,v))<=z*tx+part.Radius*sx
                 && MathF.Abs(Vector3.Dot(up,v))<=z*ty+part.Radius*sy;
         }
@@ -560,6 +568,7 @@ internal sealed partial class SceneView : GLControl
         if(wire) GL.PolygonMode(TriangleFace.FrontAndBack,PolygonMode.Fill);
         GL.DepthMask(true);
         GL.Disable(EnableCap.Blend);
+        if(!picking && ShowBones && animated.Count>0) DrawBones();
     }
 
     protected override void Dispose(bool disposing)

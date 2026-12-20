@@ -30,9 +30,12 @@
 
 ## 1.6.0 · Characters & Animation
 
-- [ ] AnimationClip Browser, воспроизведение и таймлайн.
-- [ ] Bind Pose / Scene Pose и отображение скелета.
-- [ ] BlendShapes → Shape Keys и экспорт анимации в FBX / BLEND.
+- [x] AnimationClip Browser, воспроизведение и таймлайн.
+- [x] Bind Pose / Scene Pose и отображение скелета.
+- [x] BlendShapes → Shape Keys и экспорт анимации в FBX / BLEND.
+
+- [ ] Расширить поддержку форматов клипов Unity 6 и Humanoid, добавить анимацию весов морфов.
+- [ ] Проверить соответствие клипов контроллерам для персонажей с общим скелетом.
 
 ## Оптимизация после функциональных обновлений
 

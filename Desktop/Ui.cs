@@ -12,6 +12,11 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["WatchClip"]=English?"▶ Play in Scene":"▶ Воспроизвести в сцене";
+        resources["BonesLabel"]=English?"Skeleton":"Скелет";
+        resources["BackFrame"]=English?"Previous frame":"Предыдущий кадр";
+        resources["NextFrame"]=English?"Next frame":"Следующий кадр";
+        resources["EndMotionTip"]=English?"Restore scene pose":"Вернуть позу сцены";
         resources["RigFilter"]=English?"Find clips for the selected character":"Найти клипы выбранного персонажа";
         resources["GlobalOpen"]=English?"Open _Data without a level":"Открыть _Data без уровня";
         resources["MapsLabel"]=English?"Material maps":"Карты материалов";

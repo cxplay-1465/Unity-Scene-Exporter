@@ -160,7 +160,8 @@ public partial class MainWindow : Window
         PreviewKeyDown+=(_,e)=>StartFrames(e.Key);
         PreviewKeyUp+=(_,e)=>StartFrames(e.Key);
         View.KeyUp+=(_,e)=>StartFrames(KeyInterop.KeyFromVirtualKey((int)e.KeyCode));
-        Closed+=(_,_)=> { StopFrames(); View.Dispose(); };
+        SeekBar.PreviewMouseDown+=(_,_)=>PauseMotion();
+        Closed+=(_,_)=> { PauseMotion(); StopFrames(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
         PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && Keyboard.FocusedElement is not TextBox && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
@@ -252,6 +253,7 @@ public partial class MainWindow : Window
     }
     async Task DisplayLevel(Level level,Hit? prefab=null)
     {
+        StopMotion();
         Go("Scene");
         Progress.Visibility=Visibility.Visible;
         bool append=prefab==null && Additive.IsChecked==true && scene!=null;

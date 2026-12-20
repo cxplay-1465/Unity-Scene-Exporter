@@ -54,6 +54,7 @@ public partial class MainWindow
         scanning?.Cancel();
         scanning=null;
         library=null;
+        GlobalType.SelectedIndex=0;
         Results.ItemsSource=null;
         Query.Clear();
         IndexStatus.Text="";
@@ -151,7 +152,7 @@ public partial class MainWindow
         player.Stop();
         resource=null;
         ResourceImage.Source=null;
-        SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
+        Watch.Visibility=SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
         ResourceInfo.Text="";
         if(Results.SelectedItem is not Hit hit) return;
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
@@ -163,6 +164,7 @@ public partial class MainWindow
         }
         if(hit.Kind=="AnimationClip")
         {
+            if(selected!=null && selected.Walk().Any(n=>n.Skeleton.Length>0 && MatchesRig(hit,RigPaths(n)))) Watch.Visibility=Visibility.Visible;
             UpdateClipButtons();
             SaveResource.Visibility=Visibility.Visible;
             ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. Empty selection searches all compatible clips.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора ищутся все совместимые клипы.";

@@ -157,6 +157,7 @@ public partial class MainWindow
     void Go(string target)
     {
         if(target=="Assets" && (!Scenes.IsEnabled || scene==null)) { Status.Text=(Ui.English?"Open a scene first.":"Сначала откройте сцену."); return; }
+        if(target!="Scene" && motion!=null) StopMotion();
         if(compact) Compact(false);
         if(page=="Assets" && target!="Assets")
         {
