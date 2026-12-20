@@ -180,7 +180,7 @@ public partial class MainWindow
         if(page=="Global" && target!="Global") player.Stop();
         page=target;
         GlobalPage.Visibility=target=="Global"?Visibility.Visible:Visibility.Collapsed;
-        if(target=="Global") { StartGlobal(); if(RigOnly.IsChecked==true) SearchGlobal(this,new()); }
+        if(target=="Global") { StartGlobal(); if(GlobalType.SelectedItem==ClipCategory) SearchGlobal(this,new()); }
         Visibility Show(bool v)=>v?Visibility.Visible:Visibility.Collapsed;
         HomePage.Visibility=Show(page=="Home");
         Workspace.Visibility=Show(assets || page=="Scene");

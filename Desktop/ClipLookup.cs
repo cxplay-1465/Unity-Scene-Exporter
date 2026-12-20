@@ -74,18 +74,99 @@ public partial class MainWindow
         return tracks.ToArray();
     }
 
-    static bool MatchesRig(Hit clip,Dictionary<uint,Node?> paths)
+    sealed class RigGroup(Node main,Node[] parts)
     {
-        if(clip.Bindings==null) return false;
-        var found=new HashSet<Node>();
-        bool rotation=false;
-        foreach(var (path,attr) in clip.Bindings)
-            if(paths.TryGetValue(path,out var bone) && bone!=null)
+        public Node Main=>main;
+        public Node[] Parts=>parts;
+        readonly Dictionary<uint,Node?> paths=RigPaths(main);
+        public int Total {get;}=Joints(main).Count;
+        public (int Count,bool Rotation) Score(Hit clip)
+        {
+            if(clip.Bindings==null) return default;
+            var found=new HashSet<Node>();
+            bool rotation=false;
+            foreach(var (path,attr) in clip.Bindings)
+                if(paths.TryGetValue(path,out var bone) && bone!=null)
+                {
+                    found.Add(bone);
+                    rotation|=attr==2;
+                }
+            return (found.Count,rotation);
+        }
+    }
+
+    static HashSet<Node> Joints(Node mesh)
+    {
+        var joints=new HashSet<Node>();
+        foreach(var bone in mesh.Skeleton)
+            for(Node? n=bone;n!=null && joints.Add(n);n=n.BoneParent) {}
+        return joints;
+    }
+
+    RigGroup? Character()
+    {
+        if(selected==null) return null;
+        var main=selected.Walk().Where(n=>n.Skeleton.Length>0).MaxBy(n=>n.Skeleton.Length);
+        if(main==null) return null;
+        // A selected eye, jaw or body can be one of several renderers on a single armature.
+        var joints=Joints(main);
+        var scope=selected;
+        if(selected==main)
+        {
+            var top=main.Skeleton[0];
+            while(top.BoneParent!=null) top=top.BoneParent;
+            if(parents.TryGetValue(top,out var parent) && parent.Walk().Contains(main)) scope=parent;
+            else if(parents.TryGetValue(main,out var siblingRoot)) scope=siblingRoot;
+        }
+        var parts=scope.Walk().Where(n=>n.Skeleton.Length>0 && Joints(n).Overlaps(joints)).ToArray();
+        return new RigGroup(parts.MaxBy(n=>n.Skeleton.Length)??main,parts);
+    }
+
+    sealed record ControllerOption(string Label,HashSet<(string File,long Id)>? Clips)
+    {
+        public override string ToString()=>Label;
+    }
+
+    static HashSet<(string File,long Id)> ControllerClips(AssetFile owner,Entry entry)
+    {
+        var result=new HashSet<(string,long)>();
+        if(entry.Size<32 || entry.Size>16777216) return result;
+        using var r=owner.Object(entry);
+        // Player controllers end with a PPtr<AnimationClip> array and a 16-byte trailer.
+        long end=r.BaseStream.Length-16;
+        for(int count=1;count<=65536 && end-12L*count>=4;count++)
+        {
+            r.BaseStream.Position=end-12L*count-4;
+            int candidate=r.ReadInt32();
+            var ptr=AssetFile.Pointer(r);
+            if(ptr.File<0 || ptr.File>owner.External.Count) break;
+            if(ptr.Id!=0)
             {
-                found.Add(bone);
-                rotation|=attr==2;
+                if(ptr.File==0 && (!owner.Entries.TryGetValue(ptr.Id,out var asset) || asset.Type!=74)) break;
+                string file=ptr.File==0?Path.GetFileName(owner.FilePath):owner.External[ptr.File-1];
+                result.Add((file.ToUpperInvariant(),ptr.Id));
             }
-        return rotation && found.Count>=Math.Max(2,Math.Ceiling(paths.Values.OfType<Node>().Distinct().Count()*.8));
+            if(candidate==count) return result;
+        }
+        return [];
+    }
+
+    void PopulateControllers(List<Hit> hits)
+    {
+        var options=new List<ControllerOption>{new(Ui.English?"All controllers":"Все контроллеры",null)};
+        foreach(var h in hits.Where(h=>h.ControllerRefs?.Count>0))
+            options.Add(new($"{h.Name} · {Path.GetFileName(h.File)} #{h.Id}",h.ControllerRefs));
+        ControllerFilter.ItemsSource=options;
+        ControllerFilter.SelectedIndex=0;
+    }
+
+    void InspectClips(object sender,RoutedEventArgs e)
+    {
+        Go("Global");
+        ControllerFilter.SelectedIndex=0;
+        IncludePartial.IsChecked=false;
+        RigOnly.IsChecked=true;
+        FilterRig(sender,e);
     }
 
     void FilterRig(object sender,RoutedEventArgs e)

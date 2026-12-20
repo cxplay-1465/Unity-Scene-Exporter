@@ -114,7 +114,7 @@ internal static class Exporter
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
                 : null;
-            nodes.Add(new {name=n.Name,parent,bones,weights,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
+            nodes.Add(new {name=n.Name,parent,bones,skinSize=n.Skeleton.Length,weights,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?n.BatchNormals??g?.Normals??[]:Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);

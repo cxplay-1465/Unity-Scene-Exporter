@@ -16,6 +16,13 @@ public partial class MainWindow
     sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
     {
         public (uint Path,uint Attribute)[]? Bindings;
+        public HashSet<(string File,long Id)>? ControllerRefs;
+        public int Matched,Total;
+        public bool Rotates;
+        public bool Compatible=>Rotates && Matched>=2 && Matched*5>=Total*4;
+        public string Caption=>Total==0?Kind:
+            Bindings is not {Length:>0} ? (Ui.English?"Unsupported":"Нет поддержки"):
+            $"{(Compatible?"":"⚠ ")}{100*Matched/Total}% · {Matched}/{Total}";
         public long Renderer;
         public string Hint=>Display+"\n"+Kind+" · "+Source;
         public string Badge=>Kind switch {
@@ -62,6 +69,8 @@ public partial class MainWindow
         scanning?.Cancel();
         scanning=null;
         library=null;
+        ControllerFilter.ItemsSource=null;
+        IncludePartial.IsChecked=false;
         GlobalType.SelectedIndex=0;
         Results.ItemsSource=null;
         Query.Clear();
@@ -99,7 +108,8 @@ public partial class MainWindow
                     if(length<0 || length>65536 || length+4>entry.Size) { errors++; continue; }
                     var name=System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length));
                     list.Add(new(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name)
-                        { Bindings=entry.Type==74?ReadBindings(reader,entry):null });
+                        { Bindings=entry.Type==74?ReadBindings(reader,entry):null,
+                          ControllerRefs=entry.Type==91?ControllerClips(owner,entry):null });
                 }
             }
             catch(Exception ex) when(ex is not OperationCanceledException) { errors++; }
@@ -121,6 +131,7 @@ public partial class MainWindow
             var hits=await Task.Run(()=>IndexGame(dir,source.Token,out errors));
             if(source.IsCancellationRequested) return;
             skipped=errors;
+            PopulateControllers(hits);
             library=hits;
             SearchGlobal(this,new());
         }
@@ -133,15 +144,27 @@ public partial class MainWindow
         if(library==null) return;
         var kind=(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
         if(GlobalType.SelectedItem!=ClipCategory) RigOnly.IsChecked=false;
-        var rigs=RigOnly.IsChecked==true?selected?.Walk().Where(n=>n.Skeleton.Length>0).Select(RigPaths).ToArray()??[]:null;
+        bool clips=GlobalType.SelectedItem==ClipCategory;
+        ClipTools.Visibility=clips?Visibility.Visible:Visibility.Collapsed;
+        bool filter=RigOnly.IsChecked==true;
+        IncludePartial.IsEnabled=filter;
+        var rig=clips?Character():null;
+        var refs=clips?(ControllerFilter.SelectedItem as ControllerOption)?.Clips:null;
+        foreach(var h in library.Where(h=>h.Kind=="AnimationClip"))
+        {
+            h.Total=rig?.Total??0;
+            (h.Matched,h.Rotates)=rig?.Score(h)??default;
+        }
         var q=Query.Text.Trim();
         var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind) &&
-            (rigs==null || rigs.Any(paths=>MatchesRig(h,paths))) &&
+            (!filter || (rig!=null && (h.Compatible || IncludePartial.IsChecked==true))) &&
+            (refs==null || refs.Contains((Path.GetFileName(h.File).ToUpperInvariant(),h.Id))) &&
             (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
         Results.ItemsSource=rows;
         ScheduleGlobalTiles();
-        if(rigs is {Length:0}) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
+        if(filter && rig==null) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
         IndexStatus.Text=(Ui.English?$"Found {rows.Length:N0} of {library.Count:N0} · errors {skipped}":$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}");
+        if(rig!=null) IndexStatus.Text+=$" · {rig.Main.Name}";
     }
 
     static object? ReadHit(Hit hit)
@@ -204,13 +227,25 @@ public partial class MainWindow
         }
         if(hit.Kind=="AnimationClip")
         {
-            if(selected!=null && selected.Walk().Any(n=>n.Skeleton.Length>0 && MatchesRig(hit,RigPaths(n)))) Watch.Visibility=Visibility.Visible;
+            if(Character() is RigGroup group)
+            {
+                var match=group.Score(hit);
+                if(match.Rotation && match.Count>=2 && (match.Count*5>=group.Total*4 ||
+                    (RigOnly.IsChecked==true && IncludePartial.IsChecked==true)))
+                    Watch.Visibility=Visibility.Visible;
+                ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{group.Total}";
+            }
             UpdateClipButtons();
             SaveResource.Visibility=Visibility.Visible;
             ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. Empty selection searches all compatible clips.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора ищутся все совместимые клипы.";
             return;
         }
-        if(hit.Kind is "Avatar" or "AnimatorController") return;
+        if(hit.Kind=="AnimatorController")
+        {
+            ResourceInfo.Text+=(Ui.English?"\nClip references: ":"\nСсылок на клипы: ")+hit.ControllerRefs?.Count;
+            return;
+        }
+        if(hit.Kind=="Avatar") return;
         try
         {
             var (value,image)=await Task.Run(()=>{

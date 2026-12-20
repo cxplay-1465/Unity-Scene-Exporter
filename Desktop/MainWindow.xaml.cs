@@ -414,6 +414,7 @@ public partial class MainWindow : Window
         InspectorScroll.ScrollToTop();
         Details.Children.Clear();
         Actions.IsEnabled=!busy;
+        InspectorClips.Visibility=node.Walk().Any(n=>n.Skeleton.Length>0)?Visibility.Visible:Visibility.Collapsed;
         MeshButton.IsEnabled=node.Geometry!=null;
         StackPanel group=Details;
         void Section(string title)

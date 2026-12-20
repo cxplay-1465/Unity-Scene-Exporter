@@ -108,10 +108,12 @@ public partial class MainWindow
         {
             var clip=await System.Threading.Tasks.Task.Run(()=>new MotionClip(SourceFor(hit)));
             if(request!=motionRequest || selected!=owner || !ReferenceEquals(Results.SelectedItem,hit) || page!="Global") return;
-            foreach(var n in owner.Walk().Where(n=>n.Skeleton.Length>0 && n.BindGeometry!=null))
+            var group=Character();
+            if(group==null) return;
+            foreach(var n in group.Parts.Where(n=>n.BindGeometry!=null))
             {
                 var paths=RigPaths(n);
-                if(MatchesRig(hit,paths)) View.BeginMotion(n,new MotionClip.Pose(clip,n,paths));
+                View.BeginMotion(n,new MotionClip.Pose(clip,n,paths));
             }
             if(!View.HasMotion) throw new InvalidOperationException(Ui.English?"No compatible visible mesh":"Нет совместимого меша для просмотра");
             motion=clip;

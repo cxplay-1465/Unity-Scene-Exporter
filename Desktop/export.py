@@ -152,7 +152,7 @@ def paths_for(bones):
     return paths
 
 
-def bindings(file, entry, paths):
+def bindings(file, entry, paths, primary):
     # Unity 2022.3 generic muscle clip, 28-byte GenericBinding records.
     base, size = entry["start"], entry["size"]
     file.seek(base)
@@ -181,7 +181,8 @@ def bindings(file, entry, paths):
         if key is not None and typ == 4 and attr in (1, 2, 3):
             tracks.setdefault(key, {})[attr] = (index, width)
         index += width
-    if len(tracks) < max(2, math.ceil(0.8 * len(set(paths.values()) - {None}))) or not any(2 in v for v in tracks.values()):
+    matched = primary.intersection(tracks)
+    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] for k in matched):
         return
     file.seek(base)
     return name, tracks, decode_curves(file.read(size), start, index)
@@ -235,7 +236,7 @@ def decode_curves(data, start, channels):
     return first, last, rate, sample
 
 
-def write_actions(rig, names, bones, scene, rest):
+def write_actions(rig, names, bones, scene, rest, primary):
     if not document.get("animations"):
         return
     paths = paths_for(bones)
@@ -311,7 +312,7 @@ def write_actions(rig, names, bones, scene, rest):
         with open(path, "rb") as file:
             for entry in entries:
                 try:
-                    clip = bindings(file, entry, paths)
+                    clip = bindings(file, entry, paths, primary)
                     if clip:
                         bake(*clip)
                 except (ValueError, IndexError, struct.error, OverflowError) as error:
@@ -321,6 +322,7 @@ def write_actions(rig, names, bones, scene, rest):
 
 
 def attach_rig(parts):
+    parts.sort(key=lambda pair: pair[1]["skinSize"], reverse=True)
     first = parts[0][0]
     armature = bpy.data.armatures.new(first.name + "_Rig")
     rig = bpy.data.objects.new(armature.name, armature)
@@ -372,7 +374,7 @@ def attach_rig(parts):
         obj.parent = rig
         obj.matrix_parent_inverse = inverse
         obj.matrix_basis = world
-    write_actions(rig,names,bones,scene,rest)
+    write_actions(rig,names,bones,scene,rest,{b["id"] for b in parts[0][1]["bones"]})
     rig.select_set(False)
 
 

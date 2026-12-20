@@ -12,6 +12,8 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["PartialLabel"]=English?"Show potentially incompatible clips":"Показать потенциально несовместимые";
+        resources["InspectorClipsLabel"]=English?"Animations":"Анимации";
         resources["WatchClip"]=English?"▶ Play in Scene":"▶ Воспроизвести в сцене";
         resources["BonesLabel"]=English?"Skeleton":"Скелет";
         resources["BackFrame"]=English?"Previous frame":"Предыдущий кадр";

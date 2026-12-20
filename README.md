@@ -49,7 +49,7 @@ Enable **Export rig** and **Bind Pose** to use the inverse Unity bind matrices a
 
 **AnimationClips + Scene Pose** exports compatible Generic transform tracks from the level, resources and referenced asset files. Tested with Blender 5.3.1 and Unity 2022.3. Select the armature, then choose a saved action in Dope Sheet → Action Editor. Unlink the action before clearing pose transforms. For FBX imports choose the armature action, not the shape key track.
 
-Matching uses bone paths and requires at least 80% skeleton coverage. Clips shared across characters may appear. Partial tracks, Humanoid muscle retargeting, animated shape weights, Animator transitions and runtime IK are outside this preview. Export one character at a time for FBX.
+Inspector → Animations shows matching clips and the percentage of bones covered on the primary skin. The controller dropdown filters by serialized clip references. This filter affects browsing only. Select the desired clips before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Partial tracks, Humanoid muscle retargeting, animated shape weights, Animator transitions and runtime IK are outside this preview. Export one character at a time for FBX.
 
 ## Compatibility
 
@@ -89,7 +89,7 @@ For bug reports, include the viewer version, Unity build version, level number, 
 - Для просмотра персонажа без уровня откройте **Global → Открыть _Data без уровня → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. В Global включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
 - Общие PNG находятся в `<папка экспорта>/Exports/`. При переносе FBX сохраните относительное расположение папок. Ранее выгруженные текстуры остаются на месте.
 
-- Для просмотра анимации выберите персонажа в Scene, затем **Global → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.
+- В Inspector нажмите «Анимации». Процент на плитке показывает долю совпавших костей основного скелета. Фильтр контроллера меняет список, для экспорта отметьте нужные клипы отдельно. Также можно выбрать персонажа в Scene, затем **Global → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.
 
 ## License
 

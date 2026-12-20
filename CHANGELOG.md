@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.6 · Character matching
+
+- Inspector → Animations opens Global for the selected character. Compatibility uses the largest connected skin and its ancestor bones. Tiles show the share of matched bones. Filter by indexed Animator Controller references or include potentially incompatible clips.
+- Face, eye, hair and jaw meshes sharing a skeleton now follow the same playback clock even when a clip has no direct tracks for them. Branch export checks the primary skin. Partial preview does not relax export checks.
+- Inspector → Анимации открывает подбор клипов по основному скелету. Плитки показывают процент совпадения костей. Добавлены фильтр Animator Controller и показ потенциально несовместимых клипов.
+- При просмотре части персонажа с общим скелетом двигаются синхронно. Экспорт ветки проверяет основной меш. Показ частичных совпадений не отменяет проверку при экспорте.
+
 ## 1.6.0-preview.5 · Global gallery
 
 - Global uses a virtualized tile grid with the same three sizes as Assets. Previews load on demand for meshes, textures, materials and skinned renderers. Prefabs use the first available mesh renderer. Other assets show type icons.
