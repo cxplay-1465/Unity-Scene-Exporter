@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Numerics;
+
+namespace UnitySceneExporter;
+
+public partial class MainWindow
+{
+    sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
+    {
+        public string Source=>$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б";
+    }
+    List<Hit>? library;
+    int skipped;
+    CancellationTokenSource? scanning;
+    object? resource;
+    void ResetGlobal()
+    {
+        scanning?.Cancel();
+        scanning=null;
+        library=null;
+        Results.ItemsSource=null;
+        Query.Clear();
+        IndexStatus.Text="";
+    }
+    static List<Hit> IndexGame(string dir,CancellationToken token,out int errors)
+    {
+        errors=0;
+        var list=new List<Hit>();
+        foreach(var path in Directory.EnumerateFiles(dir).Concat(Directory.Exists(Path.Combine(dir,"Resources"))?
+            Directory.EnumerateFiles(Path.Combine(dir,"Resources")):Array.Empty<string>()))
+        {
+            string file=Path.GetFileName(path);
+            if(!file.EndsWith(".assets",StringComparison.OrdinalIgnoreCase) && file!="unity default resources" &&
+               file!="unity_builtin_extra" && !(file.StartsWith("level") && int.TryParse(file.AsSpan(5),out _))) continue;
+            try
+            {
+                using var owner=new AssetFile(path);
+                using var reader=new BinaryReader(File.OpenRead(path));
+                foreach(var (id,entry) in owner.Entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var kind=entry.Type switch {43=>"Mesh",21=>"Material",28=>"Texture2D",83=>"AudioClip",74=>"AnimationClip",_=>null};
+                    if(kind==null) continue;
+                    reader.BaseStream.Position=entry.Start;
+                    int length=entry.Size>=4?reader.ReadInt32():-1;
+                    if(length<0 || length>65536 || length+4>entry.Size) { errors++; continue; }
+                    var name=System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length));
+                    list.Add(new(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name));
+                }
+            }
+            catch(Exception ex) when(ex is not OperationCanceledException) { errors++; }
+        }
+        list.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
+        return list;
+    }
+    async void StartGlobal()
+    {
+        if(folder=="") { IndexStatus.Text="Сначала откройте папку *_Data."; return; }
+        if(library!=null || scanning!=null) return;
+        IndexStatus.Text="Поиск ресурсов…";
+        var dir=folder;
+        using var source=new CancellationTokenSource();
+        scanning=source;
+        try
+        {
+            int errors=0;
+            var hits=await Task.Run(()=>IndexGame(dir,source.Token,out errors));
+            if(source.IsCancellationRequested) return;
+            skipped=errors;
+            library=hits;
+            SearchGlobal(this,new());
+        }
+        catch(OperationCanceledException) {}
+        catch(Exception ex) { IndexStatus.Text=ex.Message; }
+        finally { if(scanning==source) scanning=null; }
+    }
+    void SearchGlobal(object sender,RoutedEventArgs e)
+    {
+        if(library==null) return;
+        var kind=(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
+        var q=Query.Text.Trim();
+        var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind) &&
+            (h.Name.Contains(q,StringComparison.OrdinalIgnoreCase) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
+        Results.ItemsSource=rows;
+        IndexStatus.Text=$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}";
+    }
+
+    static object? ReadHit(Hit hit)
+    {
+        using var file=new AssetFile(hit.File);
+        string dir=Path.GetDirectoryName(hit.File)!;
+        using var assets=new UnitySceneExporter.Resources(dir,file);
+        var reference=new Reference(0,hit.Id);
+        if(hit.Kind=="Material") return assets.Material(reference);
+        if(hit.Kind=="AudioClip") return assets.Audio(reference);
+        if(hit.Kind=="AnimationClip") return null;
+        using var reader=file.Object(hit.Entry);
+        if(hit.Kind=="Texture2D") return assets.ReadTexture(file,hit.Entry,reader,AssetFile.String(reader),"",Vector2.One,Vector2.Zero);
+        return new Node { Name=hit.Name,World=Matrix4x4.Identity,Geometry=SceneData.ReadMesh(reader,dir,file.Unity6) };
+    }
+    async void ShowResource(object sender,SelectionChangedEventArgs e)
+    {
+        player.Stop();
+        resource=null;
+        ResourceImage.Source=null;
+        SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
+        ResourceInfo.Text="";
+        if(Results.SelectedItem is not Hit hit) return;
+        ResourceInfo.Text=hit.Name+"\n"+hit.Source;
+        try
+        {
+            var (value,image)=await Task.Run(()=>{
+                var obj=ReadHit(hit);
+                var img=obj switch { Map map=>map.Decode(true),Surface m=>m.Preview,Node n=>Thumbnail(new(hit.Name,n),CancellationToken.None),_=>null };
+                return (obj,img);
+            });
+            if(!ReferenceEquals(Results.SelectedItem,hit)) return;
+            resource=value;
+            ResourceImage.Source=image;
+            ResourceInfo.Text+="\n"+(value switch {
+                Node n=>$"{n.Geometry!.Vertices.Length:N0} вершин · {n.Geometry.Parts.Sum(p=>p.Length)/3:N0} треугольников",
+                Map m=>$"{m.Width} × {m.Height} · Unity #{m.Format}",
+                Surface s=>string.Join("\n",s.Maps.Select(m=>m.Slot+" · "+m.Name)),
+                Clip c=>$"{c.Size:N0} Б",_=>"Только сведения о клипе" });
+            if(value is Node or Map or UnitySceneExporter.Clip)
+            {
+                SaveResource.Content=value is Node?"Добавить меш без материалов в очередь":value is Map?"Сохранить PNG":"Сохранить аудио";
+                SaveResource.Visibility=Visibility.Visible;
+            }
+            if(value is Clip) Listen.Visibility=Visibility.Visible;
+        }
+        catch(Exception ex) { if(ReferenceEquals(Results.SelectedItem,hit)) ResourceInfo.Text+="\n"+ex.Message; }
+    }
+    void ListenGlobal(object sender,RoutedEventArgs e) { if(resource is Clip c) Play(c); }
+    async void SaveGlobal(object sender,RoutedEventArgs e)
+    {
+        if(resource is Node n) { AddJob(n,false); return; }
+        if(Results.SelectedItem is not Hit hit || resource==null) return;
+        var obj=resource;
+        var dir=Path.Combine(preferences.Output,Path.GetFileName(folder),hit.Kind);
+        try
+        {
+            Status.Text=await Task.Run(()=>{
+                byte[] bytes;
+                string ext;
+                if(obj is Clip c) (bytes,ext)=AudioBytes(c);
+                else
+                {
+                    using var buffer=new MemoryStream();
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(((Map)obj).Decode(false)));
+                    encoder.Save(buffer);
+                    bytes=buffer.ToArray();
+                    ext="png";
+                }
+                Directory.CreateDirectory(dir);
+                string name=Exporter.Safe(hit.Name);
+                string suffix="."+Exporter.Safe(ext);
+                string path=Path.Combine(dir,name+suffix);
+                for(int i=2;File.Exists(path);i++) path=Path.Combine(dir,name+"_"+i+suffix);
+                using var stream=new FileStream(path,FileMode.CreateNew);
+                stream.Write(bytes);
+                return path;
+            });
+        }
+        catch(Exception ex) { Status.Text=ex.Message; }
+    }
+}

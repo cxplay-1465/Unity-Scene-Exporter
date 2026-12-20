@@ -387,7 +387,7 @@ internal sealed class SceneData
         foreach (var child in node.Children) SetWorld(child, node.World, node.WorldRotation, node.ActiveInHierarchy, depth + 1);
     }
 
-    static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)
+    internal static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)
     {
         string name = AssetFile.String(r);
         var sub = new (uint First, uint Count, int Topology, uint Base)[AssetFile.Count(r, 10000)];

@@ -155,6 +155,7 @@ public partial class MainWindow : Window
             Go("Scene");
             Additive.IsChecked=false;
             var titles=SceneNames(path);
+            ResetGlobal();
             folder=path;
             Game.Text=Path.GetFileName(path);
             Scenes.ItemsSource=names.Select(n=>new Level(n!,titles.ElementAtOrDefault(int.Parse(n![5..])))).ToArray();
@@ -383,10 +384,8 @@ public partial class MainWindow : Window
         }
     }
 
-    void Play(Clip clip)
+    static (byte[] bytes,string extension) AudioBytes(Clip clip)
     {
-        try
-        {
             using var stream=File.OpenRead(clip.Path);
             stream.Position=clip.Offset;
             if (clip.Size<=0 || clip.Size>268435456) throw new InvalidDataException("Некорректный размер клипа.");
@@ -394,6 +393,14 @@ public partial class MainWindow : Window
             stream.ReadExactly(bytes);
             var sample=Fmod5Sharp.FsbLoader.LoadFsbFromByteArray(bytes).Samples.First();
             if (!sample.RebuildAsStandardFileFormat(out var audio,out var extension)) throw new InvalidDataException("Недоступный кодек.");
+            return (audio,extension);
+    }
+
+    void Play(Clip clip)
+    {
+        try
+        {
+            var (audio,extension)=AudioBytes(clip);
             string path=Path.Combine(cache,Guid.NewGuid().ToString("N")+"."+extension.TrimStart('.'));
             File.WriteAllBytes(path,audio);
             player.Open(new Uri(path));

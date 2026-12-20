@@ -25,7 +25,7 @@ internal static class Exporter
         return n.PartCount>0?Enumerable.Range(n.FirstPart,n.PartCount).Where(i=>i<length):Enumerable.Range(0,length);
     }
 
-    static string Safe(string name)
+    internal static string Safe(string name)
     {
         string value=string.Concat(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c)).Trim(' ','.');
         return value.Length==0?"Object":value;

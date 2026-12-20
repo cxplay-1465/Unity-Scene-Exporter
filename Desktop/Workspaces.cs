@@ -158,7 +158,10 @@ public partial class MainWindow
             Star.IsEnabled=FindOwner.IsEnabled=false;
             currentAsset=null;
         }
+        if(page=="Global" && target!="Global") player.Stop();
         page=target;
+        GlobalPage.Visibility=target=="Global"?Visibility.Visible:Visibility.Collapsed;
+        if(target=="Global") StartGlobal();
         Visibility Show(bool v)=>v?Visibility.Visible:Visibility.Collapsed;
         HomePage.Visibility=Show(page=="Home");
         Workspace.Visibility=Show(assets || page=="Scene");

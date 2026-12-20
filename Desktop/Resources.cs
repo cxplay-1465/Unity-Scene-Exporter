@@ -109,6 +109,27 @@ internal sealed class Resources(string directory, AssetFile scene) : IDisposable
         return new Clip(name,Path.Combine(directory,path),r.ReadInt64(),r.ReadInt64());
     }
 
+    internal Map ReadTexture(AssetFile asset,Entry entry,BinaryReader t,string name,string slot,Vector2 scale,Vector2 offset)
+    {
+        t.BaseStream.Position += asset.Unity6 ? 4 : 8;
+        int width=t.ReadInt32(), height=t.ReadInt32();
+        t.BaseStream.Position += 8;
+        int format=t.ReadInt32();
+        t.BaseStream.Position += 60;
+        SkipArray(t,1);
+        Align(t);
+        int size=t.ReadInt32();
+        long start=entry.Start+t.BaseStream.Position;
+        string path=asset.FilePath;
+        if (size==0)
+        {
+            start=t.ReadInt64();
+            size=t.ReadInt32();
+            path=Path.Combine(directory,Path.GetFileName(AssetFile.String(t)));
+        }
+        return new(slot,name,width,height,format,scale,offset,path,start,size);
+    }
+
     public Surface Material(Reference reference)
     {
         if (materials.TryGetValue(reference,out var surface)) return surface;
@@ -145,23 +166,7 @@ internal sealed class Resources(string directory, AssetFile scene) : IDisposable
                     using var t = asset.Object(entry);
                     string name = AssetFile.String(t);
                     if (entry.Type!=28) { surface.Settings.Add($"{slot} = {name}"); continue; }
-                    t.BaseStream.Position += asset.Unity6 ? 4 : 8;
-                    int width=t.ReadInt32(), height=t.ReadInt32();
-                    t.BaseStream.Position += 8;
-                    int format=t.ReadInt32();
-                    t.BaseStream.Position += 60;
-                    SkipArray(t,1);
-                    Align(t);
-                    int size=t.ReadInt32();
-                    long start=entry.Start+t.BaseStream.Position;
-                    string path=asset.FilePath;
-                    if (size==0)
-                    {
-                        start=t.ReadInt64();
-                        size=t.ReadInt32();
-                        path=Path.Combine(directory,Path.GetFileName(AssetFile.String(t)));
-                    }
-                    surface.Maps.Add(new(slot,name,width,height,format,scale,offset,path,start,size));
+                    surface.Maps.Add(ReadTexture(asset,entry,t,name,slot,scale,offset));
                 }
                 catch (Exception e) { surface.Settings.Add(slot+" · "+e.Message); }
             }
@@ -204,9 +209,3 @@ internal sealed class Resources(string directory, AssetFile scene) : IDisposable
         foreach (var file in files.Values) file.Dispose();
     }
 }
-
-
-
-
-
-
