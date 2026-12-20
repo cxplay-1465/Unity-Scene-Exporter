@@ -210,7 +210,7 @@ public partial class MainWindow
         if(page=="Export")
         {
             Candidate.Text=selected==null?(Ui.English?"Select an object in Scene":"Выберите объект в Scene"):NodePath(selected);
-            Destination.Text=preferences.Output;
+            Destination.Text=ExportDirectory();
             BranchButton.IsEnabled=selected!=null;
             MeshButton.IsEnabled=selected?.Geometry!=null;
         }
@@ -269,9 +269,23 @@ public partial class MainWindow
             }
         } catch(Exception ex) { Status.Text=ex.Message; }
     }
-    record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights)
+    int priorFormat;
+    bool priorLights;
+    string ExportDirectory()=>Path.Combine(preferences.Output,Path.GetFileName(folder),Profile.SelectedIndex==1?"Unreal":"", "Meshes");
+    void ChangeProfile(object sender,SelectionChangedEventArgs e)
     {
-        public override string ToString()=>Root.Name+"   ·   "+(Branch?(Ui.English?"branch":"ветка"):(Ui.English?"mesh":"меш"))+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?(Ui.English?" · rig":" · риг"):"")+(Maps?(Ui.English?" · textures":" · текстуры"):"")+(Lights?(Ui.English?" · lights":" · свет"):"")+"   ·   "+Target;
+        if(Format==null) return;
+        bool ue=Profile.SelectedIndex==1;
+        if(ue) { priorFormat=Format.SelectedIndex; priorLights=Lights.IsChecked==true; }
+        Format.SelectedIndex=ue?1:priorFormat;
+        Lights.IsChecked=!ue && priorLights;
+        Format.IsEnabled=Lights.IsEnabled=!ue;
+        UnrealTools.Visibility=ue?Visibility.Visible:Visibility.Collapsed;
+        Destination.Text=ExportDirectory();
+    }
+    record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights,UnrealOptions? Unreal)
+    {
+        public override string ToString()=>(Unreal==null?"":"UE · "+(Unreal.Hull?"UCX · ":"")+(Unreal.LightUV?"UV2 · ":""))+Root.Name+"   ·   "+(Branch?(Ui.English?"branch":"ветка"):(Ui.English?"mesh":"меш"))+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?(Ui.English?" · rig":" · риг"):"")+(Maps?(Ui.English?" · textures":" · текстуры"):"")+(Lights?(Ui.English?" · lights":" · свет"):"")+"   ·   "+Target;
     }
     void Enqueue(object sender,RoutedEventArgs e)
     {
@@ -280,7 +294,8 @@ public partial class MainWindow
     bool AddJob(Node n,bool branch)
     {
         if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return false; }
-        var job=new Job(n,branch,Path.Combine(preferences.Output,Path.GetFileName(folder),"Meshes"),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true);
+        var ue=Profile.SelectedIndex==1?new UnrealOptions(Prefixes.IsChecked==true,Hull.IsChecked==true,LightUV.IsChecked==true):null;
+        var job=new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue);
         Queue.Items.Add(job);
         Status.Text=(Ui.English?"Queued ":"В очереди ")+Queue.Items.Count+" · "+n.Name;
         return true;
@@ -318,7 +333,7 @@ public partial class MainWindow
         {
             Status.Text=(Ui.English?$"Export {++i}/{jobs.Length} · {job.Root.Name}":$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}");
             try {
-                var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights));
+                var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights,job.Unreal));
                 lastOutput=job.Target;
                 ResultLog.Text+=result+"\n";
                 Queue.Items.Remove(job);

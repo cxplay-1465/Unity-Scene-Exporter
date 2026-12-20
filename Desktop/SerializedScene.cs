@@ -158,6 +158,8 @@ internal sealed class Node
 
 internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, int[][] Parts)
 {
+    public Vector3[] Normals=[];
+    public Vector2[] UV2=[];
     public Matrix4x4[] Bind = [];
     public (int Bone,float Weight)[][] Influences = [];
 }
@@ -287,12 +289,21 @@ internal sealed class SceneData
             var remap=new Dictionary<int,int>();
             var positions=new List<Vector3>();
             var uv=new List<Vector2>();
+            var uv2=new List<Vector2>();
+            var normals=new List<Vector3>();
+            var normalMatrix=Matrix4x4.Transpose(node.World);
             int Local(int old)
             {
                 if (remap.TryGetValue(old,out int index)) return index;
                 index=positions.Count;
                 positions.Add(Vector3.Transform(batch.Vertices[old],inverse));
                 if (batch.UV.Length>0) uv.Add(batch.UV[old]);
+                if(batch.UV2.Length>0) uv2.Add(batch.UV2[old]);
+                if(batch.Normals.Length>0)
+                {
+                    var normal=Vector3.TransformNormal(batch.Normals[old],normalMatrix);
+                    normals.Add(normal.LengthSquared()>1e-12f?Vector3.Normalize(normal):Vector3.Zero);
+                }
                 remap.Add(old,index);
                 return index;
             }
@@ -313,17 +324,17 @@ internal sealed class SceneData
             bool Same(Geometry other)
             {
                 if(other.Vertices.Length!=positions.Count || other.Parts.Length!=parts.Length ||
-                   !other.UV.SequenceEqual(uv)) return false;
+                   !other.UV.SequenceEqual(uv) || !other.UV2.SequenceEqual(uv2) || other.Normals.Length!=normals.Count) return false;
                 for(int i=0;i<parts.Length;i++)
                     if(!other.Parts[i].AsSpan().SequenceEqual(parts[i])) return false;
                 for(int i=0;i<positions.Count;i++)
-                    if(!(Vector3.DistanceSquared(other.Vertices[i],positions[i])<=1e-8f)) return false;
+                    if(!(Vector3.DistanceSquared(other.Vertices[i],positions[i])<=1e-8f) || (normals.Count>0 && Vector3.DistanceSquared(normals[i],other.Normals[i])>1e-5f)) return false;
                 return true;
             }
             var shared=candidates.FirstOrDefault(Same);
             if(shared==null)
             {
-                shared=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts);
+                shared=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts){Normals=normals.ToArray(),UV2=uv2.ToArray()};
                 candidates.Add(shared);
             }
             node.Geometry=shared;
@@ -366,7 +377,7 @@ internal sealed class SceneData
                 }
                 vertices[i]=sum>0?vertices[i]/sum:g.Vertices[i];
             }
-            node.Geometry=g with {Vertices=vertices};
+            node.Geometry=g with {Vertices=vertices,Normals=[]};
             node.Posed=true;
             if (node.Bones.Any(id=>!transforms.ContainsKey(id))) continue;
             node.Skeleton=node.Bones.Select(id=>transforms[id]).ToArray();
@@ -486,6 +497,10 @@ internal sealed class SceneData
             }
         }
         var geometry=new Geometry(name,positions,uv,parts) { Bind=bind };
+        if(channelCount>1 && channels[1].Dim>=3 && channels[1].Format<=1)
+            geometry.Normals=Enumerable.Range(0,vertices).Select(i=>new Vector3(Component(1,i,0),Component(1,i,1),Component(1,i,2))).ToArray();
+        if(channelCount>5 && channels[5].Dim>=2 && channels[5].Format<=1)
+            geometry.UV2=Enumerable.Range(0,vertices).Select(i=>new Vector2(Component(5,i,0),Component(5,i,1))).ToArray();
         if (bind.Length>0 && channelCount>=14 && channels[13].Dim>0 && (channels[12].Dim>0 || channels[13].Dim==1))
         {
             int dim=channels[12].Dim==0?1:Math.Min(channels[12].Dim,channels[13].Dim);

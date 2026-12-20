@@ -12,6 +12,7 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["HullLabel"]=English?"UCX convex hull":"Выпуклая коллизия UCX";
         resources["DetachTip"]=English?"Open in a separate window":"Открыть в отдельном окне";
         resources["DockTip"]=English?"Dock in main window":"Вернуть в главное окно";
         Hints=prefs.NameHints;

@@ -1,5 +1,6 @@
 import json
 import shutil
+import bmesh
 import sys
 from pathlib import Path
 
@@ -24,7 +25,10 @@ def material_for(part):
     key = (part["name"], rgba, path)
     if key in materials:
         return materials[key]
-    material = bpy.data.materials.new(part["name"])
+    name = part["name"]
+    if ue and ue["prefixes"] and not name.startswith("M_"):
+        name = "M_" + name
+    material = bpy.data.materials.new(name)
     materials[key] = material
     material.diffuse_color = rgba
     material.use_nodes = True
@@ -75,8 +79,11 @@ def create_object(node):
         obj = bpy.data.objects.new(node["name"], None)
         obj.empty_display_type = "PLAIN_AXES"
         return obj
-    mesh = bpy.data.meshes.new(node["name"])
-    vertices = [basis @ vector(value) for value in node["vertices"]]
+    name = node["name"]
+    if ue and ue["prefixes"]:
+        name = ("SK_" if node.get("bones") else "SM_") + (name[3:] if name.startswith(("SM_", "SK_")) else name)
+    mesh = bpy.data.meshes.new(name)
+    vertices = [unit * (basis @ vector(value)) for value in node["vertices"]]
     triangles, slots = [], []
     for slot, part in enumerate(node["parts"]):
         indices = part["indices"]
@@ -98,12 +105,20 @@ def create_object(node):
             uv.data[loop.index].uv = tuple(
                 value[axis] * part["scale"][axis] + part["offset"][axis] for axis in "xy"
             )
+    if ue and len(node.get("uv2", [])) == len(vertices):
+        if not mesh.uv_layers:
+            mesh.uv_layers.new(name="UV0")
+        second = mesh.uv_layers.new(name="UV1")
+        for loop in mesh.loops:
+            coord = node["uv2"][loop.vertex_index]
+            second.data[loop.index].uv = (coord["x"], coord["y"])
+        mesh.uv_layers.active_index = 0
     mesh.update()
     if len(node["normals"]) == len(vertices):
         mesh.normals_split_custom_set_from_vertices(
             [basis @ vector(normal) for normal in node["normals"]]
         )
-    return bpy.data.objects.new(node["name"], mesh)
+    return bpy.data.objects.new(name, mesh)
 
 
 def attach_rig(parts):
@@ -126,10 +141,10 @@ def attach_rig(parts):
             if key in edits:
                 continue
             edit = armature.edit_bones.new(bone["name"])
-            edit.head = relative @ (basis @ vector(bone["position"]))
+            edit.head = relative @ (unit * (basis @ vector(bone["position"])))
             q = Quaternion(tuple(bone["rotation"][axis] for axis in "wxyz"))
-            rotation = relative.to_3x3() @ basis @ q.to_matrix() @ basis
-            edit.tail = edit.head + rotation.col[1].normalized() * 0.08
+            rotation = relative.to_3x3() @ basis @ q.to_matrix() @ basis.transposed()
+            edit.tail = edit.head + rotation.col[1].normalized() * (0.08 * unit)
             edit.align_roll(rotation.col[2])
             edits[key] = edit
             names[key] = edit.name
@@ -183,13 +198,22 @@ parents = []
 skinned = []
 document = json.loads(source.read_text(encoding="utf-8-sig"))
 fmt = document.get("format", 0)
+ue = document.get("unreal")
+unit = 100.0 if ue else 1.0
+if ue:
+    # Unreal's FBX importer reflects Y. Map Unity forward/right/up to X/-Y/Z first.
+    basis = Matrix(((0, 0, 1), (-1, 0, 0), (0, 1, 0)))
+    bpy.context.scene.unit_settings.system = "METRIC"
+    bpy.context.scene.unit_settings.scale_length = 0.01
 for node in document["nodes"]:
     parent, inherited = parents[node["parent"]] if node["parent"] >= 0 else (None, Matrix.Identity(4))
     rotation = node["rotation"]
     unity_rotation = Quaternion(tuple(rotation[channel] for channel in "wxyz"))
-    location = basis @ vector(node["position"])
-    orientation = (basis @ unity_rotation.to_matrix() @ basis).to_quaternion()
+    location = unit * (basis @ vector(node["position"]))
+    orientation = (basis @ unity_rotation.to_matrix() @ basis.transposed()).to_quaternion()
     scale = basis @ vector(node["scale"])
+    if ue:
+        scale.y = -scale.y
     if node.get("skipJoint"):
         parents.append((parent, inherited @ Matrix.LocRotScale(location, orientation, scale)))
         continue
@@ -212,6 +236,44 @@ bpy.context.view_layer.update()
 link_skeletons(skinned)
 bpy.context.view_layer.update()
 
+if ue:
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != "MESH" or not obj.data.polygons or obj.find_armature():
+            continue
+        if ue["lightUV"]:
+            layers = obj.data.uv_layers
+            if not layers:
+                layers.new(name="UV0")
+            if len(layers) == 1:
+                layers.new(name="Lightmap")
+                layers.active_index = 1
+                bpy.ops.object.select_all(action="DESELECT")
+                obj.select_set(True)
+                bpy.context.view_layer.objects.active = obj
+                bpy.ops.object.mode_set(mode="EDIT")
+                bpy.ops.mesh.select_all(action="SELECT")
+                bpy.ops.uv.smart_project(island_margin=0.02)
+                bpy.ops.object.mode_set(mode="OBJECT")
+                layers.active_index = 0
+                layers[0].active_render = True
+        if ue["hull"] and len(obj.data.vertices) >= 4:
+            bm = bmesh.new()
+            for v in obj.data.vertices:
+                bm.verts.new(v.co)
+            bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.001)
+            if len(bm.verts) >= 4:
+                result = bmesh.ops.convex_hull(bm, input=list(bm.verts))
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+                if bm.faces and all(e.is_manifold for e in bm.edges) and abs(bm.calc_volume()) > 1e-6:
+                    hull = bpy.data.meshes.new("UCX_" + obj.name + "_00")
+                    bm.to_mesh(hull)
+                    helper = bpy.data.objects.new(hull.name, hull)
+                    bpy.context.collection.objects.link(helper)
+                    helper.parent = obj.parent
+                    helper.matrix_world = obj.matrix_world.copy()
+            bm.free()
+    bpy.context.view_layer.update()
+
 for image in images.values():
     relative = image.filepath[2:]
     image.filepath = str(output.parent / relative)
@@ -223,6 +285,9 @@ if fmt != 2:
         add_leaf_bones=False,
         bake_anim=False,
         path_mode="RELATIVE",
+        **(dict(axis_forward="Y", axis_up="Z", apply_unit_scale=True,
+                apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE",
+                use_tspace=True) if ue else {}),
     )
 if fmt != 1:
     for image in images.values():

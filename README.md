@@ -4,6 +4,14 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.4.1 preview 1 · Unreal Engine
+
+Choose **Export → Unreal Engine 4 / 5** before adding jobs. FBX only, via Blender. Output goes to `<root>/<game>_Data/Unreal/Meshes` with relative texture folders. Import at scale 1 with default axes. Unity +Z becomes Unreal +X, +X becomes +Y, and +Y becomes +Z. One Unity unit becomes 100 cm. The root is centered. Mesh-only export uses local coordinates. Branch export retains child transforms. Rig uses the scene pose.
+
+For static meshes, Lightmap UV creates a second channel when missing. UCX generates a single convex hull per solid mesh, which can fill openings. This is not a copy of the game's colliders. In UE 5.6 use the legacy FBX importer for UCX. The default Interchange import missed the test hull. Some skeletal imports trigger automatic bind pose reconstruction. Check deformation before using them in production. Base textures only. No animation export yet.
+
+**Экспорт → Unreal Engine 4 / 5** выбирается до добавления в очередь. Требуется Blender. Импортируйте FBX с масштабом 1 и стандартными осями. Для рига включите «Риг · поза сцены». Для статических моделей Lightmap UV создаёт недостающий второй канал. UCX строит одну выпуклую оболочку, поэтому проёмы могут закрыться. В UE 5.6 для UCX используйте классический FBX Importer. Interchange пропустил тестовую коллизию. При автоматическом восстановлении позы привязки проверьте деформацию скелета. Экспортируются базовые текстуры, без анимаций.
+
 ## 1.4.0 preview 6
 
 Use ↗ in Hierarchy, Assets or Inspector to open the panel in a separate window. Close it or press ↙ to dock it again. Window positions are remembered during the session.
