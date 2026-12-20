@@ -19,12 +19,12 @@ public partial class MainWindow
     List<RecentGame> history=[];
     HashSet<string> stars=[];
     static string Library=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitySceneExporter","library.json");
-    record LibraryData(List<RecentGame> Games,HashSet<string> Stars,double Left,double Right,double W=1400,double H=860,bool Maximized=false);
+    record LibraryData(List<RecentGame> Games,HashSet<string> Stars,double Left,double Right,double W=1400,double H=860,bool Maximized=false,List<Bookmark>? Bookmarks=null,int TileSize=1);
     void SaveLibrary()
     {
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(Library)!);
-            File.WriteAllText(Library,JsonSerializer.Serialize(new LibraryData(history,stars,Sidebar.Width,Inspector.Width,Width,Height,(fullscreen?oldState:WindowState)==WindowState.Maximized)));
+            File.WriteAllText(Library,JsonSerializer.Serialize(new LibraryData(history,stars,Sidebar.Width,Inspector.Width,Width,Height,(fullscreen?oldState:WindowState)==WindowState.Maximized,bookmarks,TileScale.SelectedIndex)));
         } catch(Exception ex) { Status.Text=ex.Message; }
     }
     void Remember(Level level)
@@ -42,12 +42,15 @@ public partial class MainWindow
                 Width=Math.Max(MinWidth,Math.Min(SystemParameters.WorkArea.Width,d.W));
                 Height=Math.Max(MinHeight,Math.Min(SystemParameters.WorkArea.Height,d.H));
                 if(d.Maximized) WindowState=WindowState.Maximized;
+                bookmarks=d.Bookmarks??[];
+                TileScale.SelectedIndex=Math.Clamp(d.TileSize,0,2);
                 history=d.Games;
                 stars=d.Stars;
                 Sidebar.Width=Math.Clamp(d.Left,190,420);
                 Inspector.Width=Math.Clamp(d.Right,240,600);
             }
         } catch(Exception ex) { Status.Text=ex.Message; }
+        ApplyTileSize();
         Closing+=(_,e)=>{ if(busy) { e.Cancel=true; Status.Text="Дождитесь завершения экспорта."; } else SaveLibrary(); };
         PreviewKeyDown+=(_,e)=>{ if(!e.Handled && Shortcut(e.Key==Key.System?e.SystemKey:e.Key)) e.Handled=true; };
         Tree.PreviewMouseRightButtonDown+=(_,e)=>{
@@ -174,6 +177,8 @@ public partial class MainWindow
             if((string)b.Content==page) { b.Background=new SolidColorBrush(Color.FromRgb(40,108,199)); b.Foreground=Brushes.White; }
             else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
         }
+        MarksPanel.Visibility=Show(!assets);
+        if(!assets) InstancePanel.Visibility=Visibility.Collapsed;
         WorkspaceTitle.Text=assets?"Ресурсы открытых сцен":"Scene Hierarchy";
         AssetTools.Visibility=Catalog.Visibility=Stars.Visibility=Star.Visibility=FindOwner.Visibility=Show(assets);
         Tiles(assets);
@@ -229,6 +234,7 @@ public partial class MainWindow
         Go("Assets");
         Stars.IsChecked=false;
         Catalog.SelectedIndex=index;
+        if(RangeFilter.Items.Count>0) RangeFilter.SelectedIndex=0;
         Search.Clear();
         Filter(this,null);
         Assets.SelectedItem=match;

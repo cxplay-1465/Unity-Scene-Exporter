@@ -74,7 +74,7 @@ public partial class MainWindow : Window
     {
         double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
         clock.Restart();
-        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
+        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Keyboard.FocusedElement is TextBox || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
         var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
@@ -107,7 +107,7 @@ public partial class MainWindow : Window
         movement.Start();
         Closed+=(_,_)=> { movement.Stop(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
-        PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
+        PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && Keyboard.FocusedElement is not TextBox && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
         Closed += (_,_)=> { player.Close(); try { Directory.Delete(cache,true); } catch (IOException) {} };
         Loaded += (_,_)=> { if (!string.IsNullOrWhiteSpace(path)) Open(Path.GetFullPath(path)); else Status.Text="Откройте папку *_Data и выберите сцену."; };
@@ -181,6 +181,7 @@ public partial class MainWindow : Window
                 sharedImages.Clear();
                 scene=null;
                 loaded.Clear();
+                RefreshMarks();
                 parents.Clear();
                 Assets.ItemsSource=null;
                 IndexAssets();
@@ -207,6 +208,7 @@ public partial class MainWindow : Window
             if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
             loaded.Add(level.File);
             Remember(level);
+            RefreshMarks();
             foreach(var node in container.Walk())
                 foreach(var child in node.Children) parents[child]=node;
             IndexAssets();
@@ -228,8 +230,9 @@ public partial class MainWindow : Window
         public string Symbol=>Resource switch { Clip _=>"♫",SceneLight=>"☼",_=>"" };
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public void SetImage(ImageSource? value) { Thumb=value; PropertyChanged?.Invoke(this,new(nameof(Thumb))); }
+        public int Triangles=>Owner.Geometry?.Parts.Sum(p=>p.Length/3)??0;
         public long Size=>Resource switch { Map map=>map.Size,Clip c=>c.Size,Surface m=>m.Maps.Sum(t=>(long)t.Size),_=>Owner.Geometry?.Vertices.Length??0 };
-        public string Info=>Resource switch { Map m=>$"{m.Width} × {m.Height} · {Size/1024:N0} КБ",Clip _=>$"{Size/1024:N0} КБ", Surface m=>$"Карт {m.Maps.Count}", SceneLight=>Owner.Name,_=>$"{Size:N0} вершин" };
+        public string Info=>Resource switch { Map m=>$"{m.Width} × {m.Height} · {Size/1024:N0} КБ",Clip _=>$"{Size/1024:N0} КБ", Surface m=>$"Карт {m.Maps.Count}", SceneLight=>Owner.Name,_=>$"{Triangles:N0} треуг." };
         public override string ToString()=>Name;
     }
     readonly List<AssetRow>[] catalogs=[[],[],[],[],[],[]];
@@ -260,6 +263,7 @@ public partial class MainWindow : Window
     void CatalogChanged(object sender,SelectionChangedEventArgs e)
     {
         if(Tree==null) return;
+        ConfigureRange();
         Batch.Visibility=Catalog.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         Assets.Visibility=Catalog.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;
         Tree.Visibility=Catalog.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
@@ -279,7 +283,7 @@ public partial class MainWindow : Window
         if (scene==null) return;
         if(Catalog.SelectedIndex>0)
         {
-            var matches=catalogs[Catalog.SelectedIndex].Where(a=>(Stars.IsChecked!=true || stars.Contains(StarKey(a))) && a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase));
+            var matches=catalogs[Catalog.SelectedIndex].Where(a=>MatchesRange(a) && (Stars.IsChecked!=true || stars.Contains(StarKey(a))) && a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase));
             Tiles(true);
             Assets.ItemsSource=(SortSize.IsChecked==true?matches.OrderByDescending(a=>a.Size):matches).ToArray();
             GalleryCount.Text=$"{((ComboBoxItem)Catalog.SelectedItem).Content}  ·  {Assets.Items.Count:N0}";

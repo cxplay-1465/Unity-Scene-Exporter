@@ -58,6 +58,7 @@ public partial class MainWindow
     void SelectTile(AssetRow? row)
     {
         currentAsset=row;
+        ListInstances(row);
         FindOwner.IsEnabled=Star.IsEnabled=row!=null;
         if(row==null)
         {
@@ -84,9 +85,9 @@ public partial class MainWindow
         try
         {
             await Task.Delay(65,token);
-            int cols=Math.Max(1,(int)((viewportWidth>0?viewportWidth:Assets.ActualWidth)/166));
-            int first=Math.Max(0,(int)(scrollY/182)-1)*cols;
-            int last=Math.Min(Assets.Items.Count,(int)Math.Ceiling((scrollY+Assets.ActualHeight)/182+1)*cols);
+            int cols=Math.Max(1,(int)((viewportWidth>0?viewportWidth:Assets.ActualWidth)/tileWidth));
+            int first=Math.Max(0,(int)(scrollY/tileHeight)-1)*cols;
+            int last=Math.Min(Assets.Items.Count,(int)Math.Ceiling((scrollY+Assets.ActualHeight)/tileHeight+1)*cols);
             for(int i=first;i<last;i++)
             {
                 var row=(AssetRow)Assets.Items[i];
