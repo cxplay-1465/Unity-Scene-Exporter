@@ -1,21 +1,224 @@
-# Unity Scene Exporter 1.4.0
+# Changelog
 
-- Index game-wide resources, search by name or file, save textures and audio separately.
-- Restore hidden branches, append levels with shared texture previews, improve depth handling for opaque atlases.
-- Resize and filter tiles, navigate mesh instances, save camera and object bookmarks.
-- Switch between Russian and English, search with optional Russian name hints, detach sidebar and inspector.
+## 1.4.1 · Unreal Engine
 
-# Unity Scene Exporter 1.3.0
+Choose **Export → Unreal Engine 4 / 5** before adding jobs. FBX only, via Blender. Output goes to `<root>/<game>_Data/Unreal/Meshes` with relative texture folders. Import at scale 1 with default axes. Unity +Z becomes Unreal +X, +X becomes +Y, and +Y becomes +Z. One Unity unit becomes 100 cm. The root is centered. Mesh-only export uses local coordinates. Branch export retains child transforms. Rig uses the scene pose.
 
-- **1.3.0** — Home, Scene, Assets, Export and Settings workspaces, textured mesh tiles, favorites, batch export and format selection. Static batches reuse matching local geometry with identical indices and UVs within 0.0001 units. Scene instances retain their own materials and transforms. The gallery shows the first instance.
-- **1.2.0** — Scene light preview, exposure, light export, persistent preferences and optional backface culling.
-- **1.1.0** — OpenGL optimizations, additive scenes, isolation and shared skeleton export for supported rigs.
+For static meshes, Lightmap UV creates a second channel when missing. UCX generates a single convex hull per solid mesh, which can fill openings. This is not a copy of the game's colliders. In UE 5.6 use the legacy FBX importer for UCX. The default Interchange import missed the test hull. Some skeletal imports trigger automatic bind pose reconstruction. Check deformation before using them in production. Base textures only. No animation export yet.
 
-# Unity Scene Exporter 1.0.3
+**Экспорт → Unreal Engine 4 / 5** выбирается до добавления в очередь. Требуется Blender. Импортируйте FBX с масштабом 1 и стандартными осями. Для рига включите «Риг · поза сцены». Для статических моделей Lightmap UV создаёт недостающий второй канал. UCX строит одну выпуклую оболочку, поэтому проёмы могут закрыться. В UE 5.6 для UCX используйте классический FBX Importer. Interchange пропустил тестовую коллизию. При автоматическом восстановлении позы привязки проверьте деформацию скелета. Экспортируются базовые текстуры, без анимаций.
 
-First public release for Windows x64. Extract the ZIP into a writable folder and run UnitySceneExporter.exe with .NET 10 Desktop Runtime installed. Blender is required for FBX and BLEND export.
+Static batches can share geometry while keeping separate per-instance normals and lightmap UVs. Статические меши сохраняют собственные нормали и UV2 при повторном использовании геометрии.
 
-## Version history
+## [1.4.0](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0)
+
+### Changes
+
+- Open Global to index game resources on demand. Search by resource name or source file and narrow results by type. The index reports skipped files.
+- Save a texture as PNG or extract audio directly. A standalone mesh can be added to the export queue without materials. Use the scene object for material assignments.
+- Nearly opaque texture atlases write depth again. This reduces cases where distant geometry shows through solid surfaces.
+- Use **Только активные** to hide inactive scene objects. Turn it off when inspecting alternate scene states or looking for missing geometry.
+- Select a hidden branch in the hierarchy and show it individually. Other hidden branches can stay hidden.
+- Adding a level keeps existing GPU buffers and reuses shared texture previews. Large combinations of levels can still consume substantial memory.
+- Resize gallery tiles, filter meshes by triangle count and textures by longest edge in pixels. Browse placements of the same mesh to locate a specific instance.
+- Save camera or object bookmarks for a level. Returning restores the view, navigation mode and flight speed.
+- Switch between English and Russian in Settings. Optional Russian hints work in hierarchy, Assets and Global searches. Original names remain intact in files, exports and clipboard text.
+- Extend `names.ru.txt` beside the executable with UTF-8 entries such as `door frame=дверная коробка`. Restart to apply changes.
+- Click ↗ to detach the Hierarchy or Assets sidebar and Inspector into separate windows. Move them to another display to free viewport space.
+- Close a detached window or click ↙ to dock it. Window positions are remembered for the current session.
+
+### Что изменилось
+
+- Во вкладке Global запустите индексацию ресурсов игры. Ищите по имени ресурса или исходному файлу и фильтруйте по типу. Счётчик показывает ошибки чтения.
+- Сохраняйте текстуры в PNG и извлекайте аудио отдельно. Меш из Global добавляется в очередь без материалов. Для сохранения привязок выбирайте объект в сцене.
+- Для почти непрозрачных атласов восстановлена запись глубины. Это уменьшает просвечивание дальних объектов сквозь сплошные поверхности.
+- Флажок **Только активные** скрывает неактивные объекты. Снимите его для поиска пропавшей геометрии и просмотра альтернативных состояний сцены.
+- Выберите скрытую ветку в иерархии и верните её видимость отдельно. Остальные скрытые ветки можно оставить выключенными.
+- При добавлении уровня сохраняются GPU-буферы предыдущих сцен и повторно используются общие текстуры предпросмотра. Одновременная загрузка множества уровней всё ещё требует много памяти.
+- Меняйте размер плиток, фильтруйте меши по числу треугольников, текстуры по длине большей стороны. Список размещений помогает найти нужный экземпляр меша.
+- Сохраняйте закладки камеры и объектов для уровня. При возврате восстанавливаются ракурс, режим навигации и скорость полёта.
+- Выбирайте русский или английский в настройках. Русские подсказки работают в поиске по иерархии, Assets и Global. Имена в файлах, экспорте и буфере обмена сохраняются.
+- Добавьте в `names.ru.txt` рядом с программой строку `door frame=дверная коробка` в UTF-8. После перезапуска ищите `SM_DoorFrame_01` по переводу или исходному имени.
+- Нажмите ↗, чтобы вынести боковую панель Hierarchy или Assets и Inspector в отдельные окна. Их можно перенести на второй монитор.
+- Закройте отдельное окно или нажмите ↙ для возврата панели. Программа запоминает положение окон до конца сеанса.
+
+## [1.4.0-preview.6](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.6)
+
+### Changes
+
+- Click ↗ to detach the Hierarchy or Assets sidebar and Inspector into separate windows. Move them to another display to free viewport space.
+- Close a detached window or click ↙ to dock it. Window positions are remembered for the current session.
+
+### Что изменилось
+
+- Нажмите ↗, чтобы вынести боковую панель Hierarchy или Assets и Inspector в отдельные окна. Их можно перенести на второй монитор.
+- Закройте отдельное окно или нажмите ↙ для возврата панели. Программа запоминает положение окон до конца сеанса.
+
+## [1.4.0-preview.5](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.5)
+
+### Changes
+
+- Switch between English and Russian in Settings. Optional Russian hints work in hierarchy, Assets and Global searches. Original names remain intact in files, exports and clipboard text.
+- Extend `names.ru.txt` beside the executable with UTF-8 entries such as `door frame=дверная коробка`. Restart to apply changes.
+
+### Что изменилось
+
+- Выбирайте русский или английский в настройках. Русские подсказки работают в поиске по иерархии, Assets и Global. Имена в файлах, экспорте и буфере обмена сохраняются.
+- Добавьте в `names.ru.txt` рядом с программой строку `door frame=дверная коробка` в UTF-8. После перезапуска ищите `SM_DoorFrame_01` по переводу или исходному имени.
+
+## [1.4.0-preview.4](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.4)
+
+### Changes
+
+- Resize gallery tiles, filter meshes by triangle count and textures by longest edge in pixels. Browse placements of the same mesh to locate a specific instance.
+- Save camera or object bookmarks for a level. Returning restores the view, navigation mode and flight speed.
+
+### Что изменилось
+
+- Меняйте размер плиток, фильтруйте меши по числу треугольников, текстуры по длине большей стороны. Список размещений помогает найти нужный экземпляр меша.
+- Сохраняйте закладки камеры и объектов для уровня. При возврате восстанавливаются ракурс, режим навигации и скорость полёта.
+
+## [1.4.0-preview.3](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.3)
+
+### Changes
+
+- Select a hidden branch in the hierarchy and show it individually. Other hidden branches can stay hidden.
+- Adding a level keeps existing GPU buffers and reuses shared texture previews. Large combinations of levels can still consume substantial memory.
+
+### Что изменилось
+
+- Выберите скрытую ветку в иерархии и верните её видимость отдельно. Остальные скрытые ветки можно оставить выключенными.
+- При добавлении уровня сохраняются GPU-буферы предыдущих сцен и повторно используются общие текстуры предпросмотра. Одновременная загрузка множества уровней всё ещё требует много памяти.
+
+## [1.4.0-preview.2](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.2)
+
+### Changes
+
+- Nearly opaque texture atlases write depth again. This reduces cases where distant geometry shows through solid surfaces.
+- Use **Только активные** to hide inactive scene objects. Turn it off when inspecting alternate scene states or looking for missing geometry.
+
+### Что изменилось
+
+- Для почти непрозрачных атласов восстановлена запись глубины. Это уменьшает просвечивание дальних объектов сквозь сплошные поверхности.
+- Флажок **Только активные** скрывает неактивные объекты. Снимите его для поиска пропавшей геометрии и просмотра альтернативных состояний сцены.
+
+## [1.4.0-preview.1](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.4.0-preview.1)
+
+### Changes
+
+- Open Global to index game resources on demand. Search by resource name or source file and narrow results by type. The index reports skipped files.
+- Save a texture as PNG or extract audio directly. A standalone mesh can be added to the export queue without materials. Use the scene object for material assignments.
+
+### Что изменилось
+
+- Во вкладке Global запустите индексацию ресурсов игры. Ищите по имени ресурса или исходному файлу и фильтруйте по типу. Счётчик показывает ошибки чтения.
+- Сохраняйте текстуры в PNG и извлекайте аудио отдельно. Меш из Global добавляется в очередь без материалов. Для сохранения привязок выбирайте объект в сцене.
+
+## [1.3.0](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.3.0)
+
+### Changes
+
+- Home remembers recent games and levels. Scene and Assets share the loaded scene. Use Ctrl+F to search, Tab to hide panels and F11 for fullscreen. Recent paths, favorites and window sizes are stored locally in `library.json`.
+- Assets generates textured mesh thumbnails on demand. Double-click or press Enter to inspect a tile, Esc to return. Ctrl and Shift select multiple meshes.
+- Queue FBX or BLEND jobs in Export. Each job remembers its format, rig, texture, lighting and output settings until the app closes. Ctrl+E exports a mesh immediately, Ctrl+Shift+E exports a branch.
+- Static batches reuse matching local geometry with identical indices and UVs within 0.0001 units. Assets shows the first instance per mesh. Scene retains every placement and its materials.
+
+### Что изменилось
+
+- Home запоминает игры и последние уровни. Scene и Assets используют общую сцену. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полный экран. История, избранное и размеры окон хранятся локально в `library.json`.
+- Assets создаёт миниатюры мешей с текстурами по мере просмотра. Двойной щелчок или Enter открывает модель, Esc возвращает к плиткам. Ctrl и Shift позволяют выделять несколько мешей.
+- В Export добавляйте задания FBX или BLEND. Формат, риг, текстуры, свет и папка фиксируются при добавлении. Очередь хранится до выхода. Ctrl+E сразу экспортирует меш, Ctrl+Shift+E — ветку.
+- Совпадающая локальная геометрия статических батчей используется повторно при одинаковых индексах и совпадении UV с допуском 0,0001. В Assets виден первый экземпляр меша, в Scene сохранены все размещения и материалы.
+
+## [1.3.0-night.2](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.3.0-night.2)
+
+### Changes
+
+- Home remembers recent games and levels. Scene and Assets share the loaded scene. Use Ctrl+F to search, Tab to hide panels and F11 for fullscreen. Recent paths, favorites and window sizes are stored locally in `library.json`.
+- Assets generates textured mesh thumbnails on demand. Double-click or press Enter to inspect a tile, Esc to return. Ctrl and Shift select multiple meshes.
+- Queue FBX or BLEND jobs in Export. Each job remembers its format, rig, texture, lighting and output settings until the app closes. Ctrl+E exports a mesh immediately, Ctrl+Shift+E exports a branch.
+
+### Что изменилось
+
+- Home запоминает игры и последние уровни. Scene и Assets используют общую сцену. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полный экран. История, избранное и размеры окон хранятся локально в `library.json`.
+- Assets создаёт миниатюры мешей с текстурами по мере просмотра. Двойной щелчок или Enter открывает модель, Esc возвращает к плиткам. Ctrl и Shift позволяют выделять несколько мешей.
+- В Export добавляйте задания FBX или BLEND. Формат, риг, текстуры, свет и папка фиксируются при добавлении. Очередь хранится до выхода. Ctrl+E сразу экспортирует меш, Ctrl+Shift+E — ветку.
+
+## [1.2.0](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.2.0)
+
+### Changes
+
+- Choose Scene alongside Unlit and Lit. Adjust exposure in EV and select a light in the Lights catalog to inspect its parameters.
+- Each draw uses up to eight nearby lights. Area lights behave like points. Baked lighting, shadows and game post-processing are unavailable in this build.
+- Branch exports include Blender lights with approximate power conversion. Check brightness in Blender after importing.
+- Open ⚙ or Ctrl+, to set the theme, horizontal field of view, export folder and Blender executable. Clear the paths to restore automatic detection and the default output folder.
+- Backface culling affects both drawing and mouse picking. Leave it off for two-sided surfaces. Preferences persist in `%LOCALAPPDATA%\UnitySceneExporter\settings.json`.
+
+### Что изменилось
+
+- Выберите Scene в дополнение к Unlit и Lit. Настройте экспозицию в EV и выберите источник в Lights для просмотра его параметров.
+- На один вызов отрисовки приходится до восьми ближайших источников. Площадные источники отображаются как точечные. Запечённый свет, тени и игровая постобработка в этой версии отсутствуют.
+- При экспорте ветки в Blender переносятся источники света. Мощность пересчитывается приблизительно, поэтому проверьте яркость после импорта.
+- Откройте ⚙ или Ctrl+, для выбора темы, горизонтального угла обзора, папки экспорта и пути к Blender. Очистите пути, чтобы вернуть автоматический поиск Blender и стандартную папку.
+- Отсечение обратных граней влияет на отрисовку и выбор мышью. Для двусторонних поверхностей отключите его. Параметры сохраняются в `%LOCALAPPDATA%\UnitySceneExporter\settings.json`.
+
+## [1.2.0-night.2](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.2.0-night.2)
+
+### Changes
+
+- Open ⚙ or Ctrl+, to set the theme, horizontal field of view, export folder and Blender executable. Clear the paths to restore automatic detection and the default output folder.
+- Backface culling affects both drawing and mouse picking. Leave it off for two-sided surfaces. Preferences persist in `%LOCALAPPDATA%\UnitySceneExporter\settings.json`.
+
+### Что изменилось
+
+- Откройте ⚙ или Ctrl+, для выбора темы, горизонтального угла обзора, папки экспорта и пути к Blender. Очистите пути, чтобы вернуть автоматический поиск Blender и стандартную папку.
+- Отсечение обратных граней влияет на отрисовку и выбор мышью. Для двусторонних поверхностей отключите его. Параметры сохраняются в `%LOCALAPPDATA%\UnitySceneExporter\settings.json`.
+
+## [1.2.0-night.1](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.2.0-night.1)
+
+### Changes
+
+- Choose Scene alongside Unlit and Lit. Adjust exposure in EV and select a light in the Lights catalog to inspect its parameters.
+- Each draw uses up to eight nearby lights. Area lights behave like points. Baked lighting, shadows and game post-processing are unavailable in this build.
+- Branch exports include Blender lights with approximate power conversion. Check brightness in Blender after importing.
+
+### Что изменилось
+
+- Выберите Scene в дополнение к Unlit и Lit. Настройте экспозицию в EV и выберите источник в Lights для просмотра его параметров.
+- На один вызов отрисовки приходится до восьми ближайших источников. Площадные источники отображаются как точечные. Запечённый свет, тени и игровая постобработка в этой версии отсутствуют.
+- При экспорте ветки в Blender переносятся источники света. Мощность пересчитывается приблизительно, поэтому проверьте яркость после импорта.
+
+## [1.1.0](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.1.0)
+
+### Changes
+
+- OpenGL 3.3 keeps geometry and textures on the GPU. Use H to hide a branch, / to isolate it and Alt+H to restore visibility. These shortcuts affect only the preview.
+- Load several levels together in world coordinates with **Добавлять**. Inspect meshes, materials, textures and audio from loaded scenes. Selecting an asset takes you to its first owner.
+- Enable **Риг · поза сцены** to export one editable armature per shared skeleton. The scene pose becomes the rest pose. Bone orientations and lengths are reconstructed. Unsupported meshes fall back to static geometry.
+
+### Что изменилось
+
+- Геометрия и текстуры остаются в видеопамяти. Нужен OpenGL 3.3. В окне просмотра H скрывает ветку, / изолирует её, Alt+H возвращает видимость. Экспорт сохраняет исходную иерархию.
+- Совмещайте уровни в мировых координатах через **Добавлять**. В списках мешей, материалов, текстур и аудио можно выбрать ресурс и перейти к первому использующему его объекту.
+- Режим **Риг · поза сцены** создаёт одну арматуру на общий скелет. Поза сцены становится исходной. Длина и ориентация костей восстанавливаются приблизительно. Неподдерживаемые меши экспортируются статически.
+
+## [1.1.0-preview.3](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.1.0-preview.3)
+
+### Changes
+
+- OpenGL 3.3 keeps geometry and textures on the GPU. Use H to hide a branch, / to isolate it and Alt+H to restore visibility. These shortcuts affect only the preview.
+- Load several levels together in world coordinates with **Добавлять**. Inspect meshes, materials, textures and audio from loaded scenes. Selecting an asset takes you to its first owner.
+- Enable **Риг · поза сцены** to export one editable armature per shared skeleton. The scene pose becomes the rest pose. Bone orientations and lengths are reconstructed. Unsupported meshes fall back to static geometry.
+
+### Что изменилось
+
+- Геометрия и текстуры остаются в видеопамяти. Нужен OpenGL 3.3. В окне просмотра H скрывает ветку, / изолирует её, Alt+H возвращает видимость. Экспорт сохраняет исходную иерархию.
+- Совмещайте уровни в мировых координатах через **Добавлять**. В списках мешей, материалов, текстур и аудио можно выбрать ресурс и перейти к первому использующему его объекту.
+- Режим **Риг · поза сцены** создаёт одну арматуру на общий скелет. Поза сцены становится исходной. Длина и ориентация костей восстанавливаются приблизительно. Неподдерживаемые меши экспортируются статически.
+
+## [1.0.3](https://github.com/cxplay-1465/Unity-Scene-Exporter/releases/tag/v1.0.3)
+
+### First public release · Version history
 
 - **1.0.3** — GPL-3.0-only release, portable startup, bilingual documentation and a Windows CI template in docs/build.yml.
 - **1.0.2** — Unity 6000.4 support, static batch extraction, external vertex streams and Unity 6 audio references.
@@ -23,3 +226,12 @@ First public release for Windows x64. Extract the ZIP into a writable folder and
 - **1.0.0** — Unity 2022.3 scene browsing, hierarchy, material inspection, audio preview and mesh or subtree export.
 
 Skinned meshes are exported as static geometry. Original game shaders, editable rigs and animation are outside this release.
+
+### История изменений
+
+- **1.0.3** — первая публичная сборка под GPL-3.0-only. Портативный запуск, документация на двух языках и шаблон Windows CI в `docs/build.yml`.
+- **1.0.2** — поддержка Unity 6000.4, извлечение мешей из статических батчей, внешние потоки вершин и ссылки на звук Unity 6.
+- **1.0.1** — полёт и орбита, изменение ширины Inspector, сортировка прозрачности, запекание позы поддерживаемых моделей.
+- **1.0.0** — просмотр сцен Unity 2022.3, иерархия, материалы, прослушивание аудио, экспорт меша или ветки.
+
+В этой версии персонажи сохраняются как статические модели. Игровые шейдеры, редактируемый скелет и анимации не переносятся.
