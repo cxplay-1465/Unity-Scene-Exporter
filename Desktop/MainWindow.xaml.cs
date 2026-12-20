@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     readonly Dictionary<Node,TreeViewItem> rows = new();
     readonly MediaPlayer player = new();
     readonly string cache = Directory.CreateTempSubdirectory("SceneAudio").FullName;
+    readonly Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource> sharedImages=new();
     SceneData? scene;
     Node? selected;
     string folder = "", blender = "";
@@ -100,9 +101,7 @@ public partial class MainWindow : Window
             if(e.Control && e.KeyCode==Forms.Keys.Oemcomma) { e.SuppressKeyPress=true; OpenSettings(this,null); return; }
             if (selected==null || page=="Assets") return;
             if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
-            if (e.KeyCode==Forms.Keys.H && e.Alt) View.Restore();
-            else if (e.KeyCode==Forms.Keys.H) View.Hide(selected);
-            if (e.KeyCode is Forms.Keys.Divide or Forms.Keys.OemQuestion) View.Isolate(selected);
+
         };
         movement.Tick+=Tick;
         movement.Start();
@@ -179,6 +178,7 @@ public partial class MainWindow : Window
         {
             if(!append)
             {
+                sharedImages.Clear();
                 scene=null;
                 loaded.Clear();
                 parents.Clear();
@@ -192,12 +192,16 @@ public partial class MainWindow : Window
             View.Selection=null;
             Details.Children.Clear();
             Search.Clear();
-            var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File)));
+            var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File),sharedImages));
             if(View.IsDisposed) return;
             scene??=new SceneData { Version=data.Version };
             var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
             container.Children.AddRange(data.Roots);
             scene.Roots.Add(container);
+            Status.Text="Подготовка геометрии и света · "+level;
+            try { await View.AppendAsync(scene,container); }
+            catch { scene.Roots.Remove(container); throw; }
+            if(View.IsDisposed) return;
             scene.Meshes+=data.Meshes;
             scene.MeshErrors+=data.MeshErrors;
             if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
@@ -207,7 +211,7 @@ public partial class MainWindow : Window
                 foreach(var child in node.Children) parents[child]=node;
             IndexAssets();
             Filter(this,null);
-            View.SetScene(scene);
+
             if(!append || scene.Meshes==data.Meshes) Fit(this,e);
             Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
         }
@@ -288,6 +292,7 @@ public partial class MainWindow : Window
         void Add(Node node,ItemsControl parent)
         {
             var item=new TreeViewItem { Header=node.ToString(), Tag=node };
+            if(View.IsHidden(node)) item.Foreground=(Brush)Resources["Secondary"];
             rows[node]=item;
             parent.Items.Add(item);
             if (Search.Text.Length==0 && node.Children.Count>0)
@@ -315,6 +320,7 @@ public partial class MainWindow : Window
     void Inspect(Node node)
     {
         selected=node;
+        RefreshVisibility();
         View.Selection=node;
         View.Invalidate();
         InspectorScroll.ScrollToTop();
@@ -426,13 +432,35 @@ public partial class MainWindow : Window
     void ToggleInactive(object sender,RoutedEventArgs e)
     {
         View.HideInactive=ActiveOnly.IsChecked==true;
+        RefreshVisibility();
         View.Invalidate();
     }
 
-    void HideItem(object sender,RoutedEventArgs e) { if(selected!=null) View.Hide(selected); }
-    void Solo(object sender,RoutedEventArgs e) { if(selected!=null) View.Isolate(selected); }
-    void RestoreItems(object sender,RoutedEventArgs e)=>View.Restore();
-
+    void RefreshVisibility()
+    {
+        VisibilityButton.Content=selected!=null && View.IsHidden(selected)?"Показать":"Скрыть";
+        foreach(var (node,item) in rows)
+            item.Foreground=(Brush)Resources[View.IsHidden(node)?"Secondary":"Ink"];
+    }
+    void ToggleBranch(Node node)
+    {
+        if(View.IsHidden(node)) View.ShowBranch(node); else View.Hide(node);
+        RefreshVisibility();
+    }
+    void HideItem(object sender,RoutedEventArgs e) { if(selected!=null) ToggleBranch(selected); }
+    void Solo(object sender,RoutedEventArgs e)
+    {
+        if(selected==null) return;
+        View.Isolate(selected);
+        RefreshVisibility();
+    }
+    void RestoreItems(object sender,RoutedEventArgs e)
+    {
+        ActiveOnly.IsChecked=false;
+        View.HideInactive=false;
+        View.Restore();
+        RefreshVisibility();
+    }
     void Fit(object sender,RoutedEventArgs e) { if (scene!=null) Frame(scene.Roots.SelectMany(n=>n.Walk())); }
     void FocusSelection(object sender,RoutedEventArgs e) { if (selected!=null) Frame(selected.Walk()); }
     void Frame(IEnumerable<Node> nodes)

@@ -81,6 +81,7 @@ internal sealed class SceneView : GLControl
 
     sealed record Part(Node Owner,int Start,int Count,int Texture,Vector3 Center,float Radius)
     {
+        public int ArrayId;
         public float Depth;
         public readonly bool Mirrored = Owner.World.GetDeterminant() < 0;
         public float[] Lights=[];
@@ -104,6 +105,33 @@ internal sealed class SceneView : GLControl
     public int Drawn {get; private set;}
     public string Device => GL.GetString(StringName.Renderer);
     public PerspectiveCamera Camera {get;}=new() {FieldOfView=65,NearPlaneDistance=.015,FarPlaneDistance=50000};
+
+    readonly List<(int vao,int vbo,int ebo)> buffers=new();
+    void NewBuffers()
+    {
+        vao=GL.GenVertexArray();
+        GL.BindVertexArray(vao);
+        vbo=GL.GenBuffer();
+        ebo=GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer,vbo);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer,ebo);
+        GL.VertexAttribPointer(0,3,VertexAttribPointerType.Float,false,20,0);
+        GL.VertexAttribPointer(1,2,VertexAttribPointerType.Float,false,20,12);
+        GL.EnableVertexAttribArray(0);
+        GL.EnableVertexAttribArray(1);
+        buffers.Add((vao,vbo,ebo));
+    }
+    void FreeBuffers()
+    {
+        foreach(var b in buffers)
+        {
+            GL.DeleteBuffer(b.vbo);
+            GL.DeleteBuffer(b.ebo);
+            GL.DeleteVertexArray(b.vao);
+        }
+        buffers.Clear();
+        vao=0;
+    }
 
     static int Compile(ShaderType type,string source)
     {
@@ -133,16 +161,6 @@ internal sealed class SceneView : GLControl
         countLocation=GL.GetUniformLocation(program,"lightCount");
         lightsLocation=GL.GetUniformLocation(program,"lights[0]");
         exposureLocation=GL.GetUniformLocation(program,"exposure");
-        vao=GL.GenVertexArray();
-        GL.BindVertexArray(vao);
-        vbo=GL.GenBuffer();
-        ebo=GL.GenBuffer();
-        GL.BindBuffer(BufferTarget.ArrayBuffer,vbo);
-        GL.BindBuffer(BufferTarget.ElementArrayBuffer,ebo);
-        GL.VertexAttribPointer(0,3,VertexAttribPointerType.Float,false,20,0);
-        GL.VertexAttribPointer(1,2,VertexAttribPointerType.Float,false,20,12);
-        GL.EnableVertexAttribArray(0);
-        GL.EnableVertexAttribArray(1);
         white=Upload(1,1,new byte[]{160,145,128,255});
         GL.Enable(EnableCap.DepthTest);
         GL.Disable(EnableCap.Dither);
@@ -174,21 +192,53 @@ internal sealed class SceneView : GLControl
         if(program==0) Initialize();
         foreach(int texture in textures.Values) GL.DeleteTexture(texture);
         textures.Clear();
+        FreeBuffers();
         solid.Clear();
         alpha.Clear();
         sorted.Clear();
         picked.Clear();
         bounds.Clear();
+        forced.Clear();
         hidden.Clear();
         isolated=null;
         Invalidate();
         ActiveLights=0;
         if(scene==null) return;
+        Append(scene,scene.Roots,Lamp.Collect(scene));
+    }
+
+    public async System.Threading.Tasks.Task AppendAsync(SceneData scene,Node root)
+    {
+        var existing=solid.Concat(alpha).ToArray();
         var lamps=Lamp.Collect(scene);
+        var lighting=await System.Threading.Tasks.Task.Run(()=>
+            existing.Select(p=>Lamp.SelectFor(lamps,p.Center,p.Radius)).ToArray());
+        if(IsDisposed) return;
+        // Yield between texture uploads; drawing continues with the existing buffers.
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        foreach(var material in root.Walk().Where(n=>n.Visible).SelectMany(n=>n.Materials).Distinct())
+        {
+            if(material.Preview==null || textures.ContainsKey(material.Preview)) continue;
+            MakeCurrent();
+            Texture(material.Preview);
+            if(timer.ElapsedMilliseconds<20) continue;
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+            if(IsDisposed) return;
+            timer.Restart();
+        }
+        MakeCurrent();
+        Append(scene,[root],lamps);
+        for(int i=0;i<existing.Length;i++) existing[i].Lights=lighting[i];
+        Invalidate();
+    }
+
+    void Append(SceneData scene,IEnumerable<Node> roots,Lamp[] lamps)
+    {
+        NewBuffers();
         ActiveLights=lamps.Length;
         var vertices=new List<float>();
         var indices=new List<int>();
-        foreach(var node in scene.Roots.SelectMany(root=>root.Walk()))
+        foreach(var node in roots.SelectMany(root=>root.Walk()))
         {
             if(!node.Visible || node.Geometry is not Geometry g) continue;
             var box=Rect3D.Empty;
@@ -224,6 +274,7 @@ internal sealed class SceneView : GLControl
                 box.Union(new Point3D(max.X,max.Y,max.Z));
                 var list=surface?.Transparent==true?alpha:solid;
                 var part=new Part(node,start,indices.Count-start,Texture(surface?.Preview),(min+max)/2,(max-min).Length()/2);
+                part.ArrayId=vao;
                 part.Lights=Lamp.SelectFor(lamps,part.Center,part.Radius);
                 list.Add(part);
             }
@@ -244,9 +295,26 @@ internal sealed class SceneView : GLControl
         return box;
     }
 
-    public void Hide(Node node) { hidden.UnionWith(node.Walk()); Invalidate(); }
+    readonly HashSet<Node> forced=new();
+    internal bool IsHidden(Node node)=>hidden.Contains(node) || (isolated!=null && !isolated.Contains(node)) ||
+        (HideInactive && !node.ActiveInHierarchy && !forced.Contains(node));
+    public void Hide(Node node)
+    {
+        foreach(var n in node.Walk()) { hidden.Add(n); forced.Remove(n); }
+        Invalidate();
+    }
+    public void ShowBranch(Node node)
+    {
+        foreach(var n in node.Walk())
+        {
+            hidden.Remove(n);
+            isolated?.Add(n);
+            if(HideInactive && !n.ActiveInHierarchy) forced.Add(n);
+        }
+        Invalidate();
+    }
     public void Isolate(Node node) { isolated=isolated==null?node.Walk().ToHashSet():null; Invalidate(); }
-    public void Restore() { hidden.Clear(); isolated=null; Invalidate(); }
+    public void Restore() { forced.Clear(); hidden.Clear(); isolated=null; Invalidate(); }
 
     protected override void OnPaint(System.Windows.Forms.PaintEventArgs e)
     {
@@ -301,13 +369,12 @@ internal sealed class SceneView : GLControl
             GL.FrontFace(FrontFaceDirection.Cw);
         }
         else GL.Disable(EnableCap.CullFace);
-        int bound=-1;
+        int bound=-1, boundArray=vao;
         Drawn=0;
         picked.Clear();
         bool Visible(Part part)
         {
-            if(PreviewNode==null && HideInactive && !part.Owner.ActiveInHierarchy) return false;
-            if(PreviewNode!=null ? part.Owner!=PreviewNode : hidden.Contains(part.Owner) || (isolated!=null && !isolated.Contains(part.Owner))) return false;
+            if(PreviewNode!=null ? part.Owner!=PreviewNode : IsHidden(part.Owner)) return false;
             var v=part.Center-eye;
             float z=part.Depth=Vector3.Dot(forward,v);
             return z+part.Radius>0 && MathF.Abs(Vector3.Dot(right,v))<=z*tx+part.Radius*sx
@@ -321,6 +388,7 @@ internal sealed class SceneView : GLControl
                 mirrored=part.Mirrored;
                 GL.FrontFace(mirrored?FrontFaceDirection.Ccw:FrontFaceDirection.Cw);
             }
+            if(boundArray!=part.ArrayId) GL.BindVertexArray(boundArray=part.ArrayId);
             if(bound!=part.Texture) GL.BindTexture(TextureTarget.Texture2D,bound=part.Texture);
             if(picking)
             {
@@ -362,9 +430,7 @@ internal sealed class SceneView : GLControl
             MakeCurrent();
             foreach(int texture in textures.Values) GL.DeleteTexture(texture);
             GL.DeleteTexture(white);
-            GL.DeleteBuffer(vbo);
-            GL.DeleteBuffer(ebo);
-            GL.DeleteVertexArray(vao);
+            FreeBuffers();
             GL.DeleteProgram(program);
             program=0;
         }

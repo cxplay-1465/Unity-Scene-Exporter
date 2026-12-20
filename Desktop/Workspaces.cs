@@ -49,7 +49,7 @@ public partial class MainWindow
             }
         } catch(Exception ex) { Status.Text=ex.Message; }
         Closing+=(_,e)=>{ if(busy) { e.Cancel=true; Status.Text="Дождитесь завершения экспорта."; } else SaveLibrary(); };
-        PreviewKeyDown+=(_,e)=>{ if(!e.Handled && Shortcut(e.Key)) e.Handled=true; };
+        PreviewKeyDown+=(_,e)=>{ if(!e.Handled && Shortcut(e.Key==Key.System?e.SystemKey:e.Key)) e.Handled=true; };
         Tree.PreviewMouseRightButtonDown+=(_,e)=>{
             var obj=e.OriginalSource as DependencyObject;
             while(obj is Visual && obj is not TreeViewItem) obj=VisualTreeHelper.GetParent(obj);
@@ -63,9 +63,10 @@ public partial class MainWindow
             Tree.ContextMenu.Items.Add(item);
         }
         Item("В фокус     F",n=>Frame(n.Walk()));
-        Item("Изолировать     /",View.Isolate);
-        Item("Скрыть     H",View.Hide);
-        Item("Показать всё     Alt+H",_=>View.Restore());
+        Item("Изолировать     /",_=>Solo(this,new()));
+        Item("Скрыть ветку",n=>{ View.Hide(n); RefreshVisibility(); });
+        Item("Показать ветку",n=>{ View.ShowBranch(n); RefreshVisibility(); });
+        Item("Показать всё     Alt+H",_=>RestoreItems(this,new()));
         Item("Родитель",n=>{if(parents.TryGetValue(n,out var p)) RevealNode(p);});
         Item("Первый дочерний объект",n=>{if(n.Children.Count>0) RevealNode(n.Children[0]);});
         Item("Найти меш в Assets",n=>FindAsset(n,1,null));
@@ -105,6 +106,7 @@ public partial class MainWindow
         if(page=="Assets" && !compact && key==Key.Escape && Viewer.IsVisible) { Tiles(true); return true; }
         if(key==Key.Tab || (key==Key.Escape && compact)) { Compact(!compact); return true; }
         if(key==Key.F && mods==ModifierKeys.Control) { Search.Focus(); Search.SelectAll(); return true; }
+        if(page=="Scene" && key==Key.H && mods==ModifierKeys.Alt) { RestoreItems(this,new()); return true; }
         if(selected==null || (page=="Assets" && currentAsset==null)) return false;
         if(key==Key.C && mods==ModifierKeys.Control) { Copy(selected.Name); return true; }
         if(key==Key.E && mods.HasFlag(ModifierKeys.Control) && !busy)
@@ -112,10 +114,10 @@ public partial class MainWindow
             if(AddJob(selected,mods.HasFlag(ModifierKeys.Shift))) { Go("Export"); RunQueue(Queue.Items[Queue.Items.Count-1],new()); }
             return true;
         }
-        if(page=="Scene" && Tree.IsKeyboardFocusWithin)
+        if(page=="Scene")
         {
-            if(key==Key.H) { if(mods==ModifierKeys.Alt) View.Restore(); else View.Hide(selected); return true; }
-            if(key is Key.Divide or Key.OemQuestion) { View.Isolate(selected); return true; }
+            if(key==Key.H) { if(mods==ModifierKeys.Shift) Solo(this,new()); else ToggleBranch(selected); return true; }
+            if(key is Key.Divide or Key.OemQuestion) { Solo(this,new()); return true; }
         }
         return false;
     }

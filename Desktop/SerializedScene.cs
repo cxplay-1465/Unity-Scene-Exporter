@@ -169,13 +169,13 @@ internal sealed class SceneData
     public int Meshes, MeshErrors;
     public string FirstMeshError = "";
 
-    public static SceneData Load(string path)
+    public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null)
     {
         using var file = new AssetFile(path);
         if (!file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
             throw new NotSupportedException($"Object layouts currently target Unity 2022.3 and 6000.4. Scene version: {file.Version}.");
         var result = new SceneData { Version = file.Version };
-        using var resources = new Resources(Path.GetDirectoryName(path)!,file);
+        using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
         var nodes = new Dictionary<long, Node>();
         foreach (var (id, entry) in file.Entries)
         {

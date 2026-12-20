@@ -79,11 +79,11 @@ internal class Surface
     public bool Transparent;
 }
 
-internal sealed class Resources(string directory, AssetFile scene) : IDisposable
+internal sealed class Resources(string directory, AssetFile scene, Dictionary<(string,long),BitmapSource>? shared=null) : IDisposable
 {
     readonly Dictionary<string,AssetFile> files = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<Reference,Surface> materials = new();
-    readonly Dictionary<(string,long),BitmapSource> images = new();
+    readonly Dictionary<(string,long),BitmapSource> images = shared??new();
 
     public AssetFile Owner(AssetFile source,Reference reference)
     {
