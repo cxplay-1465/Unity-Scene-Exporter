@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.2.0 night 2
+
+Open **⚙** or press **Ctrl+,** to change the theme, horizontal field of view, backface culling, export root and Blender executable. Settings are stored in `%LOCALAPPDATA%\UnitySceneExporter\settings.json`. Backface culling applies to rendering and picking. Leave it off for two-sided surfaces.
+
+**Настройки** открываются кнопкой ⚙ или сочетанием Ctrl+запятая. Выберите тему, угол обзора, отсечение обратных граней, путь к Blender и папку экспорта. Пустые пути возвращают стандартное расположение экспорта и автоматический поиск Blender. После сброса нажмите «Сохранить».
+
 ## 1.2.0 night 1
 
 Cycle **Unlit → Lit → Scene** to preview lights from the loaded scenes. In Scene mode the exposure slider adjusts brightness in EV. The Lights catalog shows source parameters in Inspector. Each draw uses up to eight nearby lights. Area lights are approximated as points. No baked lightmaps, shadow maps or game post-processing are applied. Branch exports include Blender lights with approximate power conversion.
@@ -69,9 +75,3 @@ For bug reports, include the viewer version, Unity build version, level number, 
 ## License
 
 GNU GPL version 3 only (`GPL-3.0-only`). See [LICENSE](LICENSE). Third-party libraries retain their own licenses. The distribution contains no game assets.
-
-
-
-
-
-

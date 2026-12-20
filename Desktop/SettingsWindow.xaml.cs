@@ -1,0 +1,74 @@
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace UnitySceneExporter;
+
+internal partial class SettingsWindow : Window
+{
+    internal Preferences Result { get; private set; }
+
+    internal SettingsWindow(Preferences current)
+    {
+        Result = current;
+        InitializeComponent();
+        Populate(current);
+    }
+
+    void Populate(Preferences settings)
+    {
+        Theme.SelectedIndex = settings.LightTheme ? 1 : 0;
+        Cull.IsChecked = settings.CullBackFaces;
+        Folder.Text = settings.ExportRoot;
+        Blender.Text = settings.BlenderPath;
+        Fov.Value = settings.FieldOfView;
+        Error.Text = "";
+    }
+
+    void PreviewTheme(object sender, SelectionChangedEventArgs e) =>
+        (Result with { LightTheme = Theme.SelectedIndex == 1 }).ApplyTheme(this);
+
+    void Reset(object sender, RoutedEventArgs e) => Populate(new Preferences());
+
+    void BrowseFolder(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Папка экспорта" };
+        if (Directory.Exists(Folder.Text)) dialog.InitialDirectory = Folder.Text;
+        if (dialog.ShowDialog(this) == true) Folder.Text = dialog.FolderName;
+    }
+
+    void BrowseBlender(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Blender|blender.exe" };
+        if (dialog.ShowDialog(this) == true) Blender.Text = dialog.FileName;
+    }
+
+    void Save(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var result = new Preferences {
+                LightTheme = Theme.SelectedIndex == 1,
+                CullBackFaces = Cull.IsChecked == true,
+                ExportRoot = Folder.Text.Trim(),
+                BlenderPath = Blender.Text.Trim(),
+                FieldOfView = Fov.Value
+            };
+            if (!Path.IsPathFullyQualified(result.Output) || File.Exists(result.Output))
+                throw new IOException("Укажите полный путь к папке экспорта.");
+            if (result.BlenderPath.Length > 0 && (!File.Exists(result.BlenderPath) ||
+                !Path.GetFileName(result.BlenderPath).Equals("blender.exe", StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("Выберите существующий blender.exe.");
+            if (result.ExportRoot.Length > 0) Directory.CreateDirectory(result.Output);
+            result.Save();
+            Result = result;
+            DialogResult = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            Error.Text = ex.Message;
+        }
+    }
+}

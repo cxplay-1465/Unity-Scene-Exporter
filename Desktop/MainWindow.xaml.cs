@@ -23,7 +23,26 @@ public partial class MainWindow : Window
     readonly string cache = Directory.CreateTempSubdirectory("SceneAudio").FullName;
     SceneData? scene;
     Node? selected;
-    string folder = "", blender = Exporter.Blender() ?? "";
+    string folder = "", blender = "";
+    Preferences preferences = Preferences.Load();
+
+    void ApplyPreferences()
+    {
+        preferences.ApplyTheme(this);
+        blender = string.IsNullOrWhiteSpace(preferences.BlenderPath) ? Exporter.Blender() ?? "" : preferences.BlenderPath;
+        View.CullBackFaces = preferences.CullBackFaces;
+        camera.FieldOfView = preferences.FieldOfView;
+        if (selected != null) Inspect(selected);
+        View.Invalidate();
+    }
+
+    void OpenSettings(object? sender, RoutedEventArgs? e)
+    {
+        var dialog = new SettingsWindow(preferences) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        preferences = dialog.Result;
+        ApplyPreferences();
+    }
     double yaw=.65, pitch=.3, distance=10;
     Point3D center;
     Point last;
@@ -63,12 +82,15 @@ public partial class MainWindow : Window
     public MainWindow(string? path)
     {
         InitializeComponent();
+        ApplyPreferences();
+        PreviewKeyDown += (_,e)=> { if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control) { e.Handled=true; OpenSettings(this,null); } };
         Host.Child=View;
         View.MouseDown+=Down;
         View.MouseMove+=MoveView;
         View.MouseWheel+=Zoom;
         View.MouseUp+=(_,_)=>View.Capture=false;
         View.KeyDown+=(_,e)=>{
+            if(e.Control && e.KeyCode==Forms.Keys.Oemcomma) { e.SuppressKeyPress=true; OpenSettings(this,null); return; }
             if (selected==null) return;
             if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
             if (e.KeyCode==Forms.Keys.H && e.Alt) View.Restore();
@@ -268,7 +290,7 @@ public partial class MainWindow : Window
         MeshButton.IsEnabled=node.Geometry!=null;
         void Label(string text,bool bold=false) => Details.Children.Add(new TextBlock {
             Text=text, Margin=new Thickness(0,bold?12:3,4,3), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
-            Foreground=bold?Brushes.White:Brushes.LightSteelBlue, TextWrapping=TextWrapping.Wrap });
+            Foreground=(Brush)Resources[bold?"Ink":"Secondary"], TextWrapping=TextWrapping.Wrap });
         Label(node.Name,true);
         var bounds=View.BoundsOf(node.Walk());
         if (!bounds.IsEmpty) Label($"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед.");
@@ -308,8 +330,8 @@ public partial class MainWindow : Window
             if (m.Preview!=null) Details.Children.Add(new Image {Source=m.Preview,Height=130,Margin=new Thickness(0,8,0,8)});
             foreach (var map in m.Maps)
                 Label($"{map.Slot}  ·  {map.Name}\n{map.Width} × {map.Height}  ·  Unity #{map.Format}\nScale {map.Scale}  Offset {map.Offset}");
-            Details.Children.Add(new Expander { Header="Параметры материала", Foreground=Brushes.LightSteelBlue,
-                Content=new TextBlock {Text=string.Join("\n",m.Settings),TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightSteelBlue} });
+            Details.Children.Add(new Expander { Header="Параметры материала", Foreground=(Brush)Resources["Secondary"],
+                Content=new TextBlock {Text=string.Join("\n",m.Settings),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Resources["Secondary"]} });
         }
     }
 
@@ -453,16 +475,13 @@ public partial class MainWindow : Window
         var node=selected;
         bool branch=sender!=MeshButton;
         bool rig=Rig.IsChecked==true;
-        var target=Path.Combine(AppContext.BaseDirectory,"Exported",Path.GetFileName(folder),"Meshes");
+        var target=Path.Combine(preferences.Output,Path.GetFileName(folder),"Meshes");
+        var executable=blender;
         busy=true;
         Actions.IsEnabled=false;
         Status.Text="Экспорт "+node.Name+"…";
-        try { Status.Text=await Task.Run(()=>Exporter.Save(node,branch,target,blender,rig)); }
+        try { Status.Text=await Task.Run(()=>Exporter.Save(node,branch,target,executable,rig)); }
         catch (Exception ex) { Status.Text=ex.Message; }
         finally { busy=false; Actions.IsEnabled=selected!=null; }
     }
 }
-
-
-
-

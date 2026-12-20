@@ -1,11 +1,11 @@
 <Window x:Class="UnitySceneExporter.MainWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Unity Scene Exporter   ·   1.2.0 night 1" Width="1400" Height="860" MinWidth="960" MinHeight="560"
- Background="#10141B" Foreground="#E8EDF4" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen">
+ Title="Unity Scene Exporter   ·   1.2.0 night 2" Width="1400" Height="860" MinWidth="960" MinHeight="560"
+ Background="{DynamicResource CanvasColor}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="13" WindowStartupLocation="CenterScreen">
  <Window.Resources>
   <Style TargetType="Button">
-   <Setter Property="Background" Value="#303B4C"/><Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="{DynamicResource ControlColor}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
    <Setter Property="Padding" Value="14,8"/><Setter Property="Margin" Value="3"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
@@ -17,23 +17,24 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="TreeViewItem"><Setter Property="Foreground" Value="#DAE3EF"/><Setter Property="Padding" Value="4,4"/></Style>
+  <Style TargetType="TreeViewItem"><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="4,4"/></Style>
   <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
  </Window.Resources>
  <DockPanel>
-  <Border DockPanel.Dock="Top" Background="#1B222E" Padding="12">
+  <Border DockPanel.Dock="Top" Background="{DynamicResource BarColor}" Padding="12">
    <DockPanel>
-    <Button x:Name="Browse" Click="Choose" Content="Открыть _Data" Background="#286CC7"/>
+    <Button x:Name="Browse" Click="Choose" Content="Открыть _Data" Foreground="White" Background="#286CC7"/>
+    <Button DockPanel.Dock="Right" Content="⚙" FontFamily="Segoe UI Symbol" FontSize="17" Padding="10,4" Click="OpenSettings" ToolTip="Настройки · Ctrl+," AutomationProperties.Name="Настройки"/>
     <Button DockPanel.Dock="Right" Content="Вся сцена" Click="Fit"/>
     <Button DockPanel.Dock="Right" Content="Полёт" x:Name="Navigation" Click="ToggleNavigation" ToolTip="Переключить полёт и орбиту"/>
     <Button DockPanel.Dock="Right" Content="Unlit" x:Name="Mode" Click="Lighting"/>
-    <CheckBox x:Name="Additive" DockPanel.Dock="Right" Foreground="White" VerticalAlignment="Center" Content="Добавлять" ToolTip="Оставлять уже открытые сцены в мировых координатах"/>
-    <ComboBox x:Name="Scenes" DockPanel.Dock="Right" Width="235" Margin="8,4" Padding="8,5" SelectionChanged="LoadScene"/>
-    <TextBlock x:Name="Game" Margin="14,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+    <CheckBox x:Name="Additive" DockPanel.Dock="Right" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Content="Добавлять" ToolTip="Оставлять уже открытые сцены в мировых координатах"/>
+    <ComboBox x:Name="Scenes" DockPanel.Dock="Right" Width="208" Margin="8,4" Padding="8,5" SelectionChanged="LoadScene"/>
+    <TextBlock x:Name="Game" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Margin="14,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
    </DockPanel>
   </Border>
-  <TextBlock DockPanel.Dock="Bottom" Margin="14,8" Foreground="#AABAD0" x:Name="Status"/>
-  <Border DockPanel.Dock="Left" Width="265" Background="#191F29" Padding="12">
+  <TextBlock DockPanel.Dock="Bottom" Margin="14,8" Foreground="{DynamicResource Secondary}" x:Name="Status"/>
+  <Border DockPanel.Dock="Left" Width="265" Background="{DynamicResource PanelColor}" Padding="12">
    <DockPanel>
     <ComboBox DockPanel.Dock="Top" x:Name="Catalog" SelectedIndex="0" Margin="0,6,0,10" Padding="6" SelectionChanged="CatalogChanged">
      <ComboBoxItem>Scene Hierarchy</ComboBoxItem>
@@ -43,12 +44,12 @@
      <ComboBoxItem>Audio</ComboBoxItem>
      <ComboBoxItem>Lights</ComboBoxItem>
     </ComboBox>
-    <TextBox DockPanel.Dock="Top" x:Name="Search" TextChanged="Filter" ToolTip="Поиск по имени или AudioSource" Padding="8" Background="#10151D" Foreground="White" BorderBrush="#394353" Margin="0,0,0,10"/>
-    <ListBox x:Name="Assets" Visibility="Collapsed" Background="Transparent" Foreground="White" BorderThickness="0" SelectionChanged="AssetSelected" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling"/>
+    <TextBox DockPanel.Dock="Top" x:Name="Search" TextChanged="Filter" ToolTip="Поиск по имени или AudioSource" Padding="8" Background="{DynamicResource FieldColor}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Divider}" Margin="0,0,0,10"/>
+    <ListBox x:Name="Assets" Visibility="Collapsed" Background="Transparent" Foreground="{DynamicResource Ink}" BorderThickness="0" SelectionChanged="AssetSelected" ScrollViewer.HorizontalScrollBarVisibility="Auto" VirtualizingPanel.VirtualizationMode="Recycling"/>
     <TreeView x:Name="Tree" SelectedItemChanged="SelectItem" Background="Transparent" BorderThickness="0" VirtualizingPanel.IsVirtualizing="True"/>
    </DockPanel>
   </Border>
-  <Border DockPanel.Dock="Right" x:Name="Inspector" Width="360" MinWidth="240" Background="#191F29" Padding="14">
+  <Border DockPanel.Dock="Right" x:Name="Inspector" Width="360" MinWidth="240" Background="{DynamicResource PanelColor}" Padding="14">
    <DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="Inspector" FontSize="17" FontWeight="SemiBold" Margin="0,4,0,14"/>
     <StackPanel DockPanel.Dock="Bottom" x:Name="Actions" IsEnabled="False">
@@ -58,37 +59,23 @@
       <Button Padding="3,7" Content="Все" Click="RestoreItems"/>
      </UniformGrid>
      <Button Content="В фокус   ·   F" Click="FocusSelection"/>
-     <CheckBox x:Name="Rig" Foreground="White" Margin="6,8" Content="Риг · поза сцены" ToolTip="Создать арматуру для каждого поддерживаемого меша"/>
+     <CheckBox x:Name="Rig" Foreground="{DynamicResource Ink}" Margin="6,8" Content="Риг · поза сцены" ToolTip="Создать арматуру для каждого поддерживаемого меша"/>
      <Button Content="Экспорт меша" x:Name="MeshButton" Click="Export"/>
-     <Button Content="Экспорт ветки   ·   FBX + BLEND" Background="#286CC7" Click="Export"/>
+     <Button Content="Экспорт ветки   ·   FBX + BLEND" Foreground="White" Background="#286CC7" Click="Export"/>
     </StackPanel>
     <ScrollViewer x:Name="InspectorScroll" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Details"/></ScrollViewer>
    </DockPanel>
   </Border>
-  <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWE" DragDelta="ResizeInspector" Background="#43546D"/>
+  <Thumb DockPanel.Dock="Right" Width="6" Cursor="SizeWE" DragDelta="ResizeInspector" Background="{DynamicResource Divider}"/>
   <DockPanel>
    <DockPanel DockPanel.Dock="Bottom" x:Name="ExposurePanel" Visibility="Collapsed" Margin="10,5">
     <TextBlock Text="Экспозиция" Margin="0,0,10,0"/>
     <TextBlock DockPanel.Dock="Right" Width="78" Text="{Binding ElementName=ExposureSlider, Path=Value, StringFormat={}{0:+0.0;-0.0;0.0} EV}"/>
     <Slider x:Name="ExposureSlider" Minimum="-5" Maximum="5" Value="0" TickFrequency="0.25" IsSnapToTickEnabled="True" ValueChanged="ExposureChanged"/>
    </DockPanel>
-   <TextBlock DockPanel.Dock="Bottom" Background="#252D39" Padding="10,5" x:Name="Hint"
+   <TextBlock DockPanel.Dock="Bottom" Background="{DynamicResource BarColor}" Padding="10,5" x:Name="Hint"
     Text="ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость"/>
    <WindowsFormsHost x:Name="Host"/>
   </DockPanel>
  </DockPanel>
 </Window>
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -81,6 +81,7 @@ internal sealed class SceneView : GLControl
     sealed record Part(Node Owner,int Start,int Count,int Texture,Vector3 Center,float Radius)
     {
         public float Depth;
+        public readonly bool Mirrored = Owner.World.GetDeterminant() < 0;
         public float[] Lights=[];
     }
 
@@ -94,6 +95,7 @@ internal sealed class SceneView : GLControl
     int countLocation,lightsLocation,exposureLocation;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Shading Mode { get; set; }
+    internal bool CullBackFaces;
     public float Exposure;
     public int ActiveLights {get; private set;}
     public int Drawn {get; private set;}
@@ -287,6 +289,15 @@ internal sealed class SceneView : GLControl
         GL.Uniform1(lightLocation,(int)Mode);
         GL.Uniform1(exposureLocation,MathF.Pow(2,Exposure));
         GL.Uniform1(pickLocation,0);
+        // Unity uses clockwise fronts. Reflected transforms reverse triangle winding.
+        bool mirrored=false;
+        if(CullBackFaces)
+        {
+            GL.Enable(EnableCap.CullFace);
+            GL.CullFace(TriangleFace.Back);
+            GL.FrontFace(FrontFaceDirection.Cw);
+        }
+        else GL.Disable(EnableCap.CullFace);
         int bound=-1;
         Drawn=0;
         picked.Clear();
@@ -300,6 +311,11 @@ internal sealed class SceneView : GLControl
         }
         void Submit(Part part)
         {
+            if(CullBackFaces && mirrored!=part.Mirrored)
+            {
+                mirrored=part.Mirrored;
+                GL.FrontFace(mirrored?FrontFaceDirection.Ccw:FrontFaceDirection.Cw);
+            }
             if(bound!=part.Texture) GL.BindTexture(TextureTarget.Texture2D,bound=part.Texture);
             if(picking)
             {
