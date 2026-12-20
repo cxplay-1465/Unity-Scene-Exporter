@@ -1,3 +1,10 @@
+# Unity Scene Exporter 1.4.0
+
+- Index game-wide resources, search by name or file, save textures and audio separately.
+- Restore hidden branches, append levels with shared texture previews, improve depth handling for opaque atlases.
+- Resize and filter tiles, navigate mesh instances, save camera and object bookmarks.
+- Switch between Russian and English, search with optional Russian name hints, detach sidebar and inspector.
+
 # Unity Scene Exporter 1.3.0
 
 - **1.3.0** — Home, Scene, Assets, Export and Settings workspaces, textured mesh tiles, favorites, batch export and format selection. Static batches reuse matching local geometry with identical indices and UVs within 0.0001 units. Scene instances retain their own materials and transforms. The gallery shows the first instance.
