@@ -14,7 +14,7 @@ internal static class Program
             var scene = SceneData.Load(args[1]);
             var nodes = scene.Roots.SelectMany(root => root.Walk()).ToArray();
             var materials = nodes.SelectMany(node => node.Materials).Distinct().ToArray();
-            Console.WriteLine($"{scene.Version}: {nodes.Length} objects, {scene.Meshes} mesh instances, {scene.MeshErrors} unsupported, {materials.Length} materials, {nodes.Count(n=>n.Audio!=null)} audio clips");
+            Console.WriteLine($"{scene.Version}: {nodes.Length} objects, {scene.Meshes} mesh instances, {nodes.Select(n=>n.Geometry).OfType<Geometry>().Distinct().Count()} distinct meshes, {scene.MeshErrors} unsupported, {materials.Length} materials, {nodes.Count(n=>n.Audio!=null)} audio clips");
             Console.WriteLine($"Audio sources {nodes.Count(n=>n.Components.Contains(82))}, preview {materials.Count(m=>m.Preview!=null)}");
             Console.WriteLine($"Lights: {Lamp.Collect(scene).Length} active / {nodes.Count(n=>n.Light!=null)} total");
             Console.WriteLine($"Alpha: {materials.Count(m=>m.Transparent)}");
@@ -24,7 +24,3 @@ internal static class Program
         new System.Windows.Application().Run(new MainWindow(args.FirstOrDefault()));
     }
 }
-
-
-
-

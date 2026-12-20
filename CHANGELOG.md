@@ -1,3 +1,9 @@
+# Unity Scene Exporter 1.3.0
+
+- **1.3.0** — Home, Scene, Assets, Export and Settings workspaces, textured mesh tiles, favorites, batch export and format selection. Static batches reuse matching local geometry with identical indices and UVs within 0.0001 units. Scene instances retain their own materials and transforms. The gallery shows the first instance.
+- **1.2.0** — Scene light preview, exposure, light export, persistent preferences and optional backface culling.
+- **1.1.0** — OpenGL optimizations, additive scenes, isolation and shared skeleton export for supported rigs.
+
 # Unity Scene Exporter 1.0.3
 
 First public release for Windows x64. Extract the ZIP into a writable folder and run UnitySceneExporter.exe with .NET 10 Desktop Runtime installed. Blender is required for FBX and BLEND export.
@@ -10,4 +16,3 @@ First public release for Windows x64. Extract the ZIP into a writable folder and
 - **1.0.0** — Unity 2022.3 scene browsing, hierarchy, material inspection, audio preview and mesh or subtree export.
 
 Skinned meshes are exported as static geometry. Original game shaders, editable rigs and animation are outside this release.
-

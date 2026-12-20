@@ -279,6 +279,7 @@ internal sealed class SceneData
             }
         }
         foreach (var root in result.Roots) SetWorld(root, Matrix4x4.Identity, Quaternion.Identity, true, 0);
+        var batches=new Dictionary<int,List<Geometry>>();
         // Static batching stores world-space vertices shared by many renderers.
         foreach (var node in nodes.Values.Where(n=>n.PartCount>0))
         {
@@ -297,7 +298,35 @@ internal sealed class SceneData
             }
             var parts=batch.Parts.Skip(node.FirstPart).Take(node.PartCount)
                 .Select(indices=>indices.Select(Local).ToArray()).ToArray();
-            node.Geometry=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts);
+            // Inverting the batch transform introduces small floating-point errors.
+            // Hash only exact streams, then verify every local vertex before reuse.
+            var hash=new HashCode();
+            hash.Add(positions.Count);
+            foreach(var coord in uv) hash.Add(coord);
+            foreach(var part in parts)
+            {
+                hash.Add(part.Length);
+                foreach(int index in part) hash.Add(index);
+            }
+            int key=hash.ToHashCode();
+            if(!batches.TryGetValue(key,out var candidates)) batches[key]=candidates=[];
+            bool Same(Geometry other)
+            {
+                if(other.Vertices.Length!=positions.Count || other.Parts.Length!=parts.Length ||
+                   !other.UV.SequenceEqual(uv)) return false;
+                for(int i=0;i<parts.Length;i++)
+                    if(!other.Parts[i].AsSpan().SequenceEqual(parts[i])) return false;
+                for(int i=0;i<positions.Count;i++)
+                    if(!(Vector3.DistanceSquared(other.Vertices[i],positions[i])<=1e-8f)) return false;
+                return true;
+            }
+            var shared=candidates.FirstOrDefault(Same);
+            if(shared==null)
+            {
+                shared=new Geometry(batch.Name,positions.ToArray(),uv.ToArray(),parts);
+                candidates.Add(shared);
+            }
+            node.Geometry=shared;
             node.FirstPart=node.PartCount=0;
         }
         // Weightless helper joints may belong to the same BN_ chain as a weighted bone.
@@ -556,11 +585,3 @@ internal sealed class SceneData
         return Array.Empty<byte>();
     }
 }
-
-
-
-
-
-
-
-
