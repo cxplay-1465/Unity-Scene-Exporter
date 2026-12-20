@@ -90,6 +90,7 @@ internal sealed class SceneView : GLControl
     readonly Dictionary<BitmapSource,int> textures=new();
     readonly Dictionary<Node,Rect3D> bounds=new();
     readonly List<Node> picked=new();
+    internal bool HideInactive;
     internal Node? PreviewNode,Selection;
     readonly HashSet<Node> hidden=new();
     HashSet<Node>? isolated;
@@ -305,6 +306,7 @@ internal sealed class SceneView : GLControl
         picked.Clear();
         bool Visible(Part part)
         {
+            if(PreviewNode==null && HideInactive && !part.Owner.ActiveInHierarchy) return false;
             if(PreviewNode!=null ? part.Owner!=PreviewNode : hidden.Contains(part.Owner) || (isolated!=null && !isolated.Contains(part.Owner))) return false;
             var v=part.Center-eye;
             float z=part.Depth=Vector3.Dot(forward,v);

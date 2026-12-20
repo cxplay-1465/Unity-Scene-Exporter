@@ -423,6 +423,12 @@ public partial class MainWindow : Window
         View.Invalidate();
     }
 
+    void ToggleInactive(object sender,RoutedEventArgs e)
+    {
+        View.HideInactive=ActiveOnly.IsChecked==true;
+        View.Invalidate();
+    }
+
     void HideItem(object sender,RoutedEventArgs e) { if(selected!=null) View.Hide(selected); }
     void Solo(object sender,RoutedEventArgs e) { if(selected!=null) View.Isolate(selected); }
     void RestoreItems(object sender,RoutedEventArgs e)=>View.Restore();

@@ -130,6 +130,18 @@ internal sealed class Resources(string directory, AssetFile scene) : IDisposable
         return new(slot,name,width,height,format,scale,offset,path,start,size);
     }
 
+    internal static bool NeedsBlend(byte[] bgra, Surface surface)
+    {
+        // Compressed opaque atlases can decode a few alpha levels below 255.
+        // Custom shaders may still use real transparency even with Standard defaults.
+        bool opaque=surface.Settings.Contains("_ZWrite = 1") &&
+            surface.Settings.Contains("_Mode = 0") && !surface.Settings.Contains("_Surface = 1");
+        int threshold=opaque?250:255;
+        for(int i=3;i<bgra.Length;i+=4)
+            if(bgra[i]<threshold) return true;
+        return false;
+    }
+
     public Surface Material(Reference reference)
     {
         if (materials.TryGetValue(reference,out var surface)) return surface;
@@ -196,8 +208,7 @@ internal sealed class Resources(string directory, AssetFile scene) : IDisposable
                 surface.Preview=image;
                 var pixels=new byte[image.PixelWidth*image.PixelHeight*4];
                 image.CopyPixels(pixels,image.PixelWidth*4,0);
-                for (int i=3;i<pixels.Length;i+=4)
-                    if (pixels[i]<255) { surface.Transparent=true; break; }
+                surface.Transparent=NeedsBlend(pixels,surface);
             }
             catch (Exception e) { surface.Settings.Add(e.Message); }
         }
