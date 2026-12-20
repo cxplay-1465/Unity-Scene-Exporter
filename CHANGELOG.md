@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.3 · Global characters and shared textures
+
+- Browse prefab roots and skinned renderers from unpacked asset files without opening a level. Inspect Avatar and AnimatorController metadata. Filter Generic clips by rig and choose a subset per export job.
+- Share PNG files in the Exports directory across games and export profiles. Reuse byte-identical images, suffix conflicting names and preserve relative FBX paths. BLEND still packs images.
+- В Global можно открыть иерархию префаба из .assets без загрузки уровня, найти клипы по скелету и выбрать их для очереди. Для Avatar и AnimatorController доступны сведения о ресурсах.
+- Общая папка Exports используется для PNG из Global, Blender и Unreal. Одинаковые файлы используются повторно, одноимённые с разным содержимым получают суффиксы. Изображения в BLEND остаются упакованными.
+
 ## 1.6.0-preview.2 · Bind Pose and AnimationClip
 
 - Restore bind geometry and bone transforms, or choose the scene pose. Rig options persist between runs and are captured per job.

@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 
 namespace UnitySceneExporter;
 
+internal sealed record AnimationSource(string Path,long Start,uint Size);
 internal sealed record UnrealOptions(bool Prefixes,bool Hull,bool LightUV);
 internal static class Exporter
 {
@@ -32,7 +33,7 @@ internal static class Exporter
         return value.Length==0?"Object":value;
     }
 
-    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null,bool bindPose=true,bool animations=true)
+    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null,bool bindPose=true,bool animations=true,string? textureRoot=null,AnimationSource[]? selectedClips=null)
     {
         Directory.CreateDirectory(directory);
         string name=Safe(root.Name);
@@ -53,18 +54,14 @@ internal static class Exporter
         for (int i=2;File.Exists(output+".fbx") || File.Exists(output+".blend") || Directory.Exists(output+"_Textures");i++)
             output=Path.Combine(directory,name+"_"+i);
         var temp=Directory.CreateTempSubdirectory("UnityExport");
+        var store=new TextureStore(textureRoot??Path.Combine(directory,"Exports"));
         var textures=new Dictionary<(string,long),string>();
         string Texture(Map? map)
         {
             if (!maps || map==null) return "";
             var key=(map.Path,map.Start);
             if (textures.TryGetValue(key,out var path)) return path;
-            path=Path.Combine(temp.FullName,(unreal?.Prefixes==true && !map.Name.StartsWith("T_")?"T_":"")+Safe(map.Name)+"_"+textures.Count+".png");
-            var png=new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(map.Decode(false)));
-            using var stream=File.Create(path);
-            png.Save(stream);
-            return textures[key]=path;
+            return textures[key]=store.Save(map,unreal?.Prefixes==true);
         }
 
         var nodes=new List<object>();
@@ -127,7 +124,7 @@ internal static class Exporter
             Add(root,-1);
             string json=Path.Combine(temp.FullName,"scene.json");
             using (var stream=File.Create(json))
-                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,clips=ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
+                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,clips=selectedClips?.Cast<object>()??ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
             var start=new ProcessStartInfo(blender) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
             foreach (var arg in new[]{"--background","--factory-startup","--python-exit-code","1","--python",Path.Combine(AppContext.BaseDirectory,"export.py"),"--",json,output})
                 start.ArgumentList.Add(arg);
@@ -150,6 +147,7 @@ internal static class Exporter
         {
             var dir=Path.GetDirectoryName(Path.GetFullPath(level))!;
             files.Add(level);
+            foreach(var asset in Directory.EnumerateFiles(dir,"*.assets")) files.Add(asset);
             files.Add(Path.Combine(dir,"resources.assets"));
             using var scene=new AssetFile(level);
             foreach(var file in scene.External.Where(f=>f.EndsWith(".assets",StringComparison.OrdinalIgnoreCase)))

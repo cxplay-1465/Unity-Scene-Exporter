@@ -15,6 +15,7 @@ public partial class MainWindow
 {
     sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
     {
+        public (uint Path,uint Attribute)[]? Bindings;
         public string Display=>Ui.Display(Name);
         public string Source=>(Ui.English?$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} B":$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б");
     }
@@ -22,8 +23,34 @@ public partial class MainWindow
     int skipped;
     CancellationTokenSource? scanning;
     object? resource;
+    readonly HashSet<AnimationSource> chosenClips=[];
+    void GlobalFolder(object sender,RoutedEventArgs e)
+    {
+        if(!Scenes.IsEnabled) return;
+        var dialog=new Microsoft.Win32.OpenFolderDialog();
+        if(dialog.ShowDialog()==true) Open(dialog.FolderName,true);
+    }
+    static AnimationSource SourceFor(Hit hit)=>new(hit.File,hit.Entry.Start,hit.Entry.Size);
+    void ClearClips(object sender,RoutedEventArgs e)
+    {
+        chosenClips.Clear();
+        UpdateClipButtons();
+    }
+    void UpdateClipButtons()
+    {
+        ClipReset.Visibility=chosenClips.Count==0?Visibility.Collapsed:Visibility.Visible;
+        ClipReset.Content=(Ui.English?"Clear clip filter":"Сбросить выбор клипов")+$" ({chosenClips.Count})";
+        ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.Contains(SourceFor(h))).Select(h=>h.Name));
+        ClipSummary.Text=chosenClips.Count==0?"":(Ui.English?"Global · selected clips":"Global · выбрано клипов")+$" · {chosenClips.Count}";
+        if(Results.SelectedItem is Hit {Kind:"AnimationClip"} hit)
+            SaveResource.Content=chosenClips.Contains(SourceFor(hit))?
+                (Ui.English?"Remove from selection":"Убрать из выбранных"):
+                (Ui.English?"Select for rig export":"Выбрать для экспорта рига");
+    }
     void ResetGlobal()
     {
+        RigOnly.IsChecked=false;
+        ClearClips(this,new());
         scanning?.Cancel();
         scanning=null;
         library=null;
@@ -44,17 +71,26 @@ public partial class MainWindow
             try
             {
                 using var owner=new AssetFile(path);
+                if(file.EndsWith(".assets",StringComparison.OrdinalIgnoreCase))
+                {
+                    var index=new PrefabIndex(owner,token);
+                    foreach(var root in index.Roots)
+                        list.Add(new(path,root.Id,owner.Entries[root.Id],"Prefab",root.Name));
+                    foreach(var skin in index.Skins)
+                        list.Add(new(path,skin.Id,owner.Entries[skin.Id],"SkinnedMesh",skin.Name));
+                }
                 using var reader=new BinaryReader(File.OpenRead(path));
                 foreach(var (id,entry) in owner.Entries)
                 {
                     token.ThrowIfCancellationRequested();
-                    var kind=entry.Type switch {43=>"Mesh",21=>"Material",28=>"Texture2D",83=>"AudioClip",74=>"AnimationClip",_=>null};
+                    var kind=entry.Type switch {43=>"Mesh",21=>"Material",28=>"Texture2D",83=>"AudioClip",74=>"AnimationClip",91=>"AnimatorController",90=>"Avatar",_=>null};
                     if(kind==null) continue;
                     reader.BaseStream.Position=entry.Start;
                     int length=entry.Size>=4?reader.ReadInt32():-1;
                     if(length<0 || length>65536 || length+4>entry.Size) { errors++; continue; }
                     var name=System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length));
-                    list.Add(new(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name));
+                    list.Add(new(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name)
+                        { Bindings=entry.Type==74?ReadBindings(reader,entry):null });
                 }
             }
             catch(Exception ex) when(ex is not OperationCanceledException) { errors++; }
@@ -87,10 +123,14 @@ public partial class MainWindow
     {
         if(library==null) return;
         var kind=(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
+        if(GlobalType.SelectedItem!=ClipCategory) RigOnly.IsChecked=false;
+        var rigs=RigOnly.IsChecked==true?selected?.Walk().Where(n=>n.Skeleton.Length>0).Select(RigPaths).ToArray()??[]:null;
         var q=Query.Text.Trim();
         var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind) &&
+            (rigs==null || rigs.Any(paths=>MatchesRig(h,paths))) &&
             (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
         Results.ItemsSource=rows;
+        if(rigs is {Length:0}) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
         IndexStatus.Text=(Ui.English?$"Found {rows.Length:N0} of {library.Count:N0} · errors {skipped}":$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}");
     }
 
@@ -102,7 +142,6 @@ public partial class MainWindow
         var reference=new Reference(0,hit.Id);
         if(hit.Kind=="Material") return assets.Material(reference);
         if(hit.Kind=="AudioClip") return assets.Audio(reference);
-        if(hit.Kind=="AnimationClip") return null;
         using var reader=file.Object(hit.Entry);
         if(hit.Kind=="Texture2D") return assets.ReadTexture(file,hit.Entry,reader,AssetFile.String(reader),"",Vector2.One,Vector2.Zero);
         return new Node { Name=hit.Name,World=Matrix4x4.Identity,Geometry=SceneData.ReadMesh(reader,dir,file.Unity6) };
@@ -116,6 +155,20 @@ public partial class MainWindow
         ResourceInfo.Text="";
         if(Results.SelectedItem is not Hit hit) return;
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
+        if(hit.Kind is "Prefab" or "SkinnedMesh")
+        {
+            SaveResource.Content=Ui.English?"Open in 3D · replace scene":"Открыть в 3D · заменить сцену";
+            SaveResource.Visibility=Visibility.Visible;
+            return;
+        }
+        if(hit.Kind=="AnimationClip")
+        {
+            UpdateClipButtons();
+            SaveResource.Visibility=Visibility.Visible;
+            ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. Empty selection searches all compatible clips.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора ищутся все совместимые клипы.";
+            return;
+        }
+        if(hit.Kind is "Avatar" or "AnimatorController") return;
         try
         {
             var (value,image)=await Task.Run(()=>{
@@ -143,25 +196,32 @@ public partial class MainWindow
     void ListenGlobal(object sender,RoutedEventArgs e) { if(resource is Clip c) Play(c); }
     async void SaveGlobal(object sender,RoutedEventArgs e)
     {
+        if(Results.SelectedItem is Hit {Kind:"AnimationClip"} clip)
+        {
+            var key=SourceFor(clip);
+            if(!chosenClips.Add(key)) chosenClips.Remove(key);
+            UpdateClipButtons();
+            return;
+        }
+        if(Results.SelectedItem is Hit {Kind:"Prefab" or "SkinnedMesh"} prefab)
+        {
+            if(!Scenes.IsEnabled) return;
+            Additive.IsChecked=false;
+            Scenes.SelectedIndex=-1;
+            await DisplayLevel(new Level(Path.GetFileName(prefab.File),prefab.Name),prefab);
+            return;
+        }
         if(resource is Node n) { AddJob(n,false); return; }
         if(Results.SelectedItem is not Hit hit || resource==null) return;
         var obj=resource;
-        var dir=Path.Combine(preferences.Output,Path.GetFileName(folder),hit.Kind);
+        var dir=obj is Map?Path.Combine(preferences.Output,"Exports"):Path.Combine(preferences.Output,Path.GetFileName(folder),hit.Kind);
         try
         {
             Status.Text=await Task.Run(()=>{
                 byte[] bytes;
                 string ext;
                 if(obj is Clip c) (bytes,ext)=AudioBytes(c);
-                else
-                {
-                    using var buffer=new MemoryStream();
-                    var encoder=new PngBitmapEncoder();
-                    encoder.Frames.Add(BitmapFrame.Create(((Map)obj).Decode(false)));
-                    encoder.Save(buffer);
-                    bytes=buffer.ToArray();
-                    ext="png";
-                }
+                else return new TextureStore(dir).Save((Map)obj);
                 Directory.CreateDirectory(dir);
                 string name=Exporter.Safe(hit.Name);
                 string suffix="."+Exporter.Safe(ext);

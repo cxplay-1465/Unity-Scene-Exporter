@@ -12,6 +12,8 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["RigFilter"]=English?"Find clips for the selected character":"Найти клипы выбранного персонажа";
+        resources["GlobalOpen"]=English?"Open _Data without a level":"Открыть _Data без уровня";
         resources["MapsLabel"]=English?"Material maps":"Карты материалов";
         resources["BakedLabel"]=English?"Baked lighting":"Запечённый свет";
         resources["FogLabel"]=English?"Fog distance · 0 off (Lit / Scene)":"Туман · 0 выкл. (Lit / Scene)";

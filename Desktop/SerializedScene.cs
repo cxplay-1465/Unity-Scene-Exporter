@@ -182,18 +182,19 @@ internal sealed class SceneData
     public int Meshes, MeshErrors;
     public string FirstMeshError = "";
 
-    public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null)
+    public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null,long? prefab=null)
     {
         using var file = new AssetFile(path);
         if (!file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
             throw new NotSupportedException($"Object layouts currently target Unity 2022.3 and 6000.4. Scene version: {file.Version}.");
         var result = new SceneData { Version = file.Version };
         using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
+        var only=prefab.HasValue?new PrefabIndex(file).Tree(prefab.Value):null;
         var baked=resources.Lightmaps();
         var nodes = new Dictionary<long, Node>();
         foreach (var (id, entry) in file.Entries)
         {
-            if (entry.Type != 1) continue;
+            if (entry.Type != 1 || (only!=null && !only.Contains(id))) continue;
             using var r = file.Object(entry);
             var node = new Node { Id = id, LevelPath=path };
             var refs = new Reference[AssetFile.Count(r, 10000)];
@@ -375,7 +376,8 @@ internal sealed class SceneData
         foreach (var id in nodes.Values.SelectMany(n=>n.Bones))
             if (transforms.TryGetValue(id,out var joint)) MarkBone(joint);
         bool NamedJoint(Node n)=>n.Name.StartsWith("BN_",StringComparison.OrdinalIgnoreCase) ||
-            n.Name.StartsWith("lnk_",StringComparison.OrdinalIgnoreCase);
+            n.Name.StartsWith("lnk_",StringComparison.OrdinalIgnoreCase) ||
+            n.Name.StartsWith("ptLnk_",StringComparison.OrdinalIgnoreCase);
         while (joints.TryDequeue(out var joint))
         {
             if (!NamedJoint(joint)) continue;

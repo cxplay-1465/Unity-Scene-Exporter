@@ -14,7 +14,7 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 4. Select an object in the viewport or **Scene Hierarchy**. Press **F** to frame it. **Inspector** shows the source mesh, asset file, material slots, texture settings and audio clips.
 5. Choose **Экспорт меша** for one mesh or **Экспорт ветки** for the selected subtree. Select `blender.exe` if prompted. Blender runs in the background.
 
-Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selected branch root moves to the origin and retains its local rotation and scale. Child transforms remain relative to their parents. The BLEND file uses Plain Axes empties and packed base textures. Keep the texture directory with the FBX. Duplicate names receive numeric suffixes.
+Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selected branch root moves to the origin and retains its local rotation and scale. Child transforms remain relative to their parents. The BLEND file uses Plain Axes empties and packed base textures. All new PNGs share one directory, `<export root>/Exports/`. Keep its relative location when moving FBX files. Identical PNGs are reused across games. Duplicate names receive numeric suffixes.
 
 | Control | Action |
 | --- | --- |
@@ -32,6 +32,12 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 **Assets** lists resources in the loaded scenes. Double-click a tile to inspect it and press Esc to return. Use Ctrl or Shift to queue several meshes. **Global** searches game files and can save textures and audio directly.
 
 Enable **Rig** for an editable armature per shared skeleton. The scene pose becomes the rest pose. Unsupported meshes fall back to static export.
+
+### Characters outside scenes
+
+Open Global → Open _Data without a level. Choose Prefab or SkinnedMesh and open the result in 3D. This replaces the viewport with a hierarchy from a serialized asset file. Prefab entries are inferred from root transforms. Avatar and AnimatorController entries show metadata only.
+
+Select a character in Scene, return to Global and enable Find clips for the selected character. Select individual clips before queueing an export or clear the filter to export all compatible clips. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
 
 ### Character export
 
@@ -75,6 +81,9 @@ For bug reports, include the viewer version, Unity build version, level number, 
 
 - **Assets** показывает ресурсы загруженных сцен. Двойной щелчок открывает плитку, Esc возвращает к списку. В **Global** можно искать по файлам игры и сохранять текстуры и аудио отдельно.
 - Ctrl+, открывает настройки языка, папки экспорта и пути к Blender. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полноэкранный режим.
+
+- Для просмотра персонажа без уровня откройте **Global → Открыть _Data без уровня → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. В Global включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
+- Общие PNG находятся в `<папка экспорта>/Exports/`. При переносе FBX сохраните относительное расположение папок. Ранее выгруженные текстуры остаются на месте.
 
 ## License
 

@@ -199,13 +199,14 @@ public partial class MainWindow : Window
         }
     }
 
-    void Open(string path)
+    void Open(string path,bool globalOnly=false)
     {
         try
         {
             var names=Directory.EnumerateFiles(path,"level*").Select(Path.GetFileName)
                 .Where(n=>n!=null && int.TryParse(n.AsSpan(5),out _)).OrderBy(n=>int.Parse(n![5..])).ToList();
-            if (names.Count==0) throw new InvalidDataException((Ui.English?"No levelN files in this folder.":"В папке нет файлов levelN."));
+            if(names.Count==0 && !Directory.EnumerateFiles(path,"*.assets").Any())
+                throw new InvalidDataException(Ui.English?"No levels or assets found.":"Нет уровней или файлов .assets.");
             Go("Scene");
             Additive.IsChecked=false;
             var titles=SceneNames(path);
@@ -213,17 +214,47 @@ public partial class MainWindow : Window
             folder=path;
             Game.Text=Path.GetFileName(path);
             Scenes.ItemsSource=names.Select(n=>new Level(n!,titles.ElementAtOrDefault(int.Parse(n![5..])))).ToArray();
+            if(globalOnly || names.Count==0)
+            {
+                Scenes.SelectedIndex=-1;
+                ClearViewport();
+                selected=null;
+                View.Selection=null;
+                Details.Children.Clear();
+                Actions.IsEnabled=false;
+                Status.Text=Ui.English?"Global · select an asset":"Global · выберите ресурс";
+                Go("Global");
+                return;
+            }
             Scenes.SelectedIndex=Math.Max(0,names.IndexOf(history.FirstOrDefault(h=>h.Path==path)?.Level));
         }
         catch (Exception ex) { Status.Text=ex.Message; }
     }
 
+    void ClearViewport()
+    {
+        sharedImages.Clear();
+        scene=null;
+        loaded.Clear();
+        RefreshMarks();
+        parents.Clear();
+        Assets.ItemsSource=null;
+        IndexAssets();
+        Tree.Items.Clear();
+        rows.Clear();
+        View.SetScene(null);
+    }
+
     async void LoadScene(object sender,SelectionChangedEventArgs e)
     {
         if (Scenes.SelectedItem is not Level level) return;
+        await DisplayLevel(level);
+    }
+    async Task DisplayLevel(Level level,Hit? prefab=null)
+    {
         Go("Scene");
         Progress.Visibility=Visibility.Visible;
-        bool append=Additive.IsChecked==true && scene!=null;
+        bool append=prefab==null && Additive.IsChecked==true && scene!=null;
         if(append && loaded.Contains(level.File)) { Progress.Visibility=Visibility.Collapsed; return; }
         Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=false;
         player.Close();
@@ -231,25 +262,13 @@ public partial class MainWindow : Window
         Status.Text=(Ui.English?"Loading ":"Загрузка ")+level+"…";
         try
         {
-            if(!append)
-            {
-                sharedImages.Clear();
-                scene=null;
-                loaded.Clear();
-                RefreshMarks();
-                parents.Clear();
-                Assets.ItemsSource=null;
-                IndexAssets();
-                Tree.Items.Clear();
-                rows.Clear();
-                View.SetScene(null);
-            }
+            if(!append) ClearViewport();
             selected=null;
             View.Selection=null;
             Details.Children.Clear();
             Search.Clear();
             if(!append) Ui.ClearHints();
-            var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File),sharedImages));
+            var data=await Task.Run(()=>SceneData.Load(prefab?.File??Path.Combine(folder,level.File),sharedImages,prefab?.Id));
             if(View.IsDisposed) return;
             scene??=new SceneData { Version=data.Version };
             var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
@@ -263,7 +282,7 @@ public partial class MainWindow : Window
             scene.MeshErrors+=data.MeshErrors;
             if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
             loaded.Add(level.File);
-            Remember(level);
+            if(prefab==null) Remember(level);
             RefreshMarks();
             foreach(var node in container.Walk())
                 foreach(var child in node.Children) parents[child]=node;
@@ -271,7 +290,12 @@ public partial class MainWindow : Window
             IndexAssets();
             Filter(this,null);
 
-            if(!append || scene.Meshes==data.Meshes) Fit(this,e);
+            if(!append || scene.Meshes==data.Meshes) Fit(this,new());
+            if(prefab!=null && parents.Keys.FirstOrDefault(n=>n.Id==prefab.Id) is Node target)
+            {
+                RevealNode(target);
+                Frame(target.Walk());
+            }
             Status.Text=(Ui.English?$"Unity {scene.Version}    ·    {parents.Count:N0} objects    ·    {scene.Meshes:N0} meshes    ·    Lights {View.ActiveLights}/{catalogs[5].Count}    ·    Skipped {scene.MeshErrors}    {scene.FirstMeshError}":$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}");
         }
         catch (Exception ex) { Status.Text=ex.Message; }

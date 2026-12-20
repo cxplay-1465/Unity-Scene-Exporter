@@ -1,5 +1,5 @@
 import json
-import shutil
+import os
 import bmesh
 import sys
 from pathlib import Path
@@ -9,7 +9,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 source, output = map(Path, sys.argv[sys.argv.index("--") + 1:])
 basis = Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0)))
-texture_dir = output.with_name(output.name + "_Textures")
+
 images = {}
 materials = {}
 
@@ -38,15 +38,7 @@ def material_for(part):
     shader.inputs["Alpha"].default_value = rgba[3]
     if path and path.is_file():
         if path not in images:
-            texture_dir.mkdir(exist_ok=True)
-            copied = texture_dir / path.name
-            index = 2
-            while copied.exists():
-                copied = texture_dir / f"{path.stem}_{index}{path.suffix}"
-                index += 1
-            shutil.copyfile(path, copied)
-            images[path] = bpy.data.images.load(str(copied))
-            images[path].filepath = "//" + copied.relative_to(output.parent).as_posix()
+            images[path] = bpy.data.images.load(str(path))
         texture = nodes.new("ShaderNodeTexImage")
         texture.image = images[path]
         material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
@@ -488,10 +480,6 @@ if ue:
             bm.free()
     bpy.context.view_layer.update()
 
-for image in images.values():
-    relative = image.filepath[2:]
-    image.filepath = str(output.parent / relative)
-
 if fmt != 2:
     bpy.ops.export_scene.fbx(
         filepath=str(output.with_name(output.name + ".fbx")),
@@ -509,5 +497,5 @@ if fmt != 2:
 if fmt != 1:
     for image in images.values():
         image.pack()
-        image.filepath = "//" + Path(image.filepath).relative_to(output.parent).as_posix()
+        image.filepath = "//" + Path(os.path.relpath(image.filepath, output.parent)).as_posix()
     bpy.ops.wm.save_as_mainfile(filepath=str(output.with_name(output.name + ".blend")), relative_remap=False)
