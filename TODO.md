@@ -24,8 +24,9 @@
 ## 1.5.0 · Rendering
 
 - [x] Wireframe, MatCap, Normals, MSAA, анизотропная фильтрация, туман, XYZ и PNG.
-- [ ] Normal maps, Metallic, Roughness, Emission.
-- [ ] Unity Lightmaps, Ambient Occlusion.
+- [x] Normal maps, Metallic, Roughness, Emission.
+- [x] Цветовые Unity Lightmaps и Ambient Occlusion по картам материалов.
+- [ ] Проверка финального Preview пользователем перед выпуском.
 
 ## 1.6.0 · Characters & Animation
 

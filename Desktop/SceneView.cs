@@ -15,11 +15,20 @@ internal sealed partial class SceneView : GLControl
         #version 330 core
         layout(location=0) in vec3 position;
         layout(location=1) in vec2 uv;
+        layout(location=2) in vec2 light;
+        layout(location=3) in vec2 original;
+        layout(location=4) in vec3 vertexNormal;
+        out vec2 lightUV;
+        out vec2 rawUV;
+        out vec3 modelNormal;
         uniform mat4 viewProjection;
         out vec2 tex;
         out vec3 world;
         void main() {
             world=position;
+            lightUV=light;
+            rawUV=original;
+            modelNormal=vertexNormal;
             tex=uv;
             gl_Position=viewProjection*vec4(position,1);
         }
@@ -38,7 +47,8 @@ internal sealed partial class SceneView : GLControl
         uniform vec4 lights[24];
         uniform float exposure;
 
-        vec3 illumination(vec3 normal) {
+        vec3 illumination(vec3 normal,vec3 view,float power,out vec3 shine) {
+            shine=vec3(0);
             vec3 result=vec3(0.055);
             for(int i=0;i<lightCount;i++) {
                 vec4 pos=lights[3*i];
@@ -56,9 +66,74 @@ internal sealed partial class SceneView : GLControl
                     if(axis.w>-1.5)
                         attenuation*=smoothstep(axis.w,max(axis.w+0.0001,radiance.w),dot(-toward,axis.xyz));
                 }
-                result+=radiance.rgb*attenuation*max(0.0,dot(normal,toward));
+                float ndl=max(0.0,dot(normal,toward));
+                result+=radiance.rgb*attenuation*ndl;
+                shine+=radiance.rgb*attenuation*ndl*pow(max(0.0,dot(normal,normalize(view+toward))),power);
             }
             return result;
+        }
+        uniform sampler2D normalTex, maskTex, aoTex, roughTex, emissionTex, bakedTex;
+        uniform vec4 uvST[5];
+        uniform int flags;
+        uniform vec4 factors;
+        uniform vec3 emission;
+        uniform vec3 eyePos;
+        in vec2 lightUV;
+        in vec2 rawUV;
+        in vec3 modelNormal;
+
+        vec2 uvFor(int i) {
+            vec2 coord=rawUV*uvST[i].xy+uvST[i].zw;
+            return vec2(coord.x,1.0-coord.y);
+        }
+        vec3 mappedNormal(vec3 n) {
+            vec2 coord=uvFor(0);
+            vec3 dp1=dFdx(world),dp2=dFdy(world);
+            vec2 uv1=dFdx(coord),uv2=dFdy(coord);
+            float det=uv1.x*uv2.y-uv1.y*uv2.x;
+            if(abs(det)<1e-12) return n;
+            vec3 t=(dp1*uv2.y-dp2*uv1.y)*sign(det);
+            vec3 b=(dp1*uv2.x-dp2*uv1.x)*sign(det);
+            vec4 value=texture(normalTex,coord);
+            vec2 xy=(vec2(value.r*value.a,value.g)*2.0-1.0)*factors.z;
+            float z=sqrt(max(0.001,1.0-dot(xy,xy)));
+            return normalize(normalize(t)*xy.x+normalize(b)*xy.y+n*z);
+        }
+
+        vec3 shade(vec3 rgb,vec3 n) {
+            vec3 view=normalize(eyePos-world);
+            if(dot(view,n)<0.0) n=-n;
+            if((flags&1)!=0) n=mappedNormal(n);
+            float metal=factors.x,rough=factors.y,ao=1.0;
+            if((flags&2)!=0) {
+                vec4 packedMap=texture(maskTex,uvFor(1));
+                metal=packedMap.r;
+                rough=(flags&128)!=0?packedMap.g:1.0-packedMap.a;
+                if((flags&64)!=0) ao=packedMap.g;
+            }
+            if((flags&4)!=0) ao=texture(aoTex,uvFor(2)).g;
+            if((flags&8)!=0) {
+                rough=texture(roughTex,uvFor(3)).r;
+                if((flags&256)!=0) rough=1.0-rough;
+            }
+            ao=mix(1.0,ao,factors.w);
+            vec3 glow=emission;
+            if((flags&16)!=0) glow*=pow(texture(emissionTex,uvFor(4)).rgb,vec3(2.2));
+            vec3 l=normalize(vec3(1,2,1));
+            float power=mix(160.0,4.0,rough);
+            vec3 shine=vec3(pow(max(0.0,dot(n,normalize(view+l))),power));
+            vec3 light=vec3(0.22+0.78*max(dot(l,n),0.0));
+            if(lit==2) light=illumination(n,view,power,shine);
+            if(lit==2 && (flags&32)!=0) {
+                vec3 baked=texture(bakedTex,clamp(lightUV,vec2(0.001),vec2(0.999))).rgb;
+                if((flags&512)!=0) baked=baked*baked/max(vec3(0.001),1.0-baked*baked);
+                light+=baked;
+            }
+            vec3 albedo=pow(rgb,vec3(2.2));
+            vec3 f0=mix(vec3(0.04),albedo,metal);
+            vec3 hdr=albedo*(1.0-0.7*metal)*light*ao+f0*shine*(1.0-rough)*3.0+glow;
+            if(lit==2) { hdr*=exposure; hdr=hdr/(1.0+hdr); }
+            return pow(max(vec3(0),hdr),vec3(1.0/2.2));
         }
         void main() {
             vec4 base=texture(diffuse,tex);
@@ -67,19 +142,13 @@ internal sealed partial class SceneView : GLControl
                 color=vec4(vec3(pick&255,(pick>>8)&255,(pick>>16)&255)/255.0,1.0);
                 return;
             }
-            if(lit==1) {
-                vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
-                base.rgb*=0.4+0.6*max(0.0,dot(normal,normalize(vec3(1,2,1))));
-            }
-            if(lit==2) {
-                vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
-                vec3 hdr=pow(base.rgb,vec3(2.2))*illumination(normal)*exposure;
-                base.rgb=pow(max(vec3(0),hdr/(1.0+hdr)),vec3(1.0/2.2));
-            }
+            vec3 geo=normalize(cross(dFdx(world),dFdy(world)));
+            vec3 surface=dot(modelNormal,modelNormal)>0.001?normalize(modelNormal):(gl_FrontFacing?-geo:geo);
+            if(lit==1 || lit==2) base.rgb=shade(base.rgb,surface);
             if(lit==3) base.rgb=vec3(0.52,0.78,0.93);
             if(lit==4 || lit==5) {
-                vec3 n=normalize(cross(dFdx(world),dFdy(world)));
-                if(lit==5) base.rgb=0.5+0.5*(gl_FrontFacing?-n:n);
+                vec3 n=surface;
+                if(lit==5) base.rgb=0.5+0.5*n;
                 else {
                     vec3 v=viewAxes*n;
                     if(v.z<0.0) v=-v;
@@ -101,7 +170,8 @@ internal sealed partial class SceneView : GLControl
 
     sealed record Part(Node Owner,int Start,int Count,int Texture,Vector3 Center,float Radius)
     {
-        public int ArrayId;
+        public int ArrayId,BakedId;
+        public Detail? Material;
         public float Depth;
         public readonly bool Mirrored = Owner.World.GetDeterminant() < 0;
         public float[] Lights=[];
@@ -137,10 +207,14 @@ internal sealed partial class SceneView : GLControl
         ebo=GL.GenBuffer();
         GL.BindBuffer(BufferTarget.ArrayBuffer,vbo);
         GL.BindBuffer(BufferTarget.ElementArrayBuffer,ebo);
-        GL.VertexAttribPointer(0,3,VertexAttribPointerType.Float,false,20,0);
-        GL.VertexAttribPointer(1,2,VertexAttribPointerType.Float,false,20,12);
+        GL.VertexAttribPointer(0,3,VertexAttribPointerType.Float,false,48,0);
+        GL.VertexAttribPointer(1,2,VertexAttribPointerType.Float,false,48,12);
         GL.EnableVertexAttribArray(0);
         GL.EnableVertexAttribArray(1);
+        GL.VertexAttribPointer(2,2,VertexAttribPointerType.Float,false,48,20);
+        GL.VertexAttribPointer(3,2,VertexAttribPointerType.Float,false,48,28);
+        GL.VertexAttribPointer(4,3,VertexAttribPointerType.Float,false,48,36);
+        for(int i=2;i<=4;i++) GL.EnableVertexAttribArray(i);
         buffers.Add((vao,vbo,ebo));
     }
     void FreeBuffers()
@@ -182,6 +256,7 @@ internal sealed partial class SceneView : GLControl
         fogLocation=GL.GetUniformLocation(program,"fog");
         axesLocation=GL.GetUniformLocation(program,"viewAxes");
         InitFiltering();
+        InitMaterialShader();
         lightLocation=GL.GetUniformLocation(program,"lit");
         countLocation=GL.GetUniformLocation(program,"lightCount");
         lightsLocation=GL.GetUniformLocation(program,"lights[0]");
@@ -242,11 +317,14 @@ internal sealed partial class SceneView : GLControl
         if(IsDisposed) return;
         // Yield between texture uploads; drawing continues with the existing buffers.
         var timer=System.Diagnostics.Stopwatch.StartNew();
-        foreach(var material in root.Walk().Where(n=>n.Visible).SelectMany(n=>n.Materials).Distinct())
+        var visible=root.Walk().Where(n=>n.Visible);
+        var images=visible.SelectMany(n=>n.Materials).Distinct().SelectMany(m=>m.Details.Values.Cast<BitmapSource?>().Append(m.Preview))
+            .Concat(visible.Select(n=>n.Baked));
+        foreach(var image in images.Distinct())
         {
-            if(material.Preview==null || textures.ContainsKey(material.Preview)) continue;
+            if(image==null || textures.ContainsKey(image)) continue;
             MakeCurrent();
-            Texture(material.Preview);
+            Texture(image);
             if(timer.ElapsedMilliseconds<20) continue;
             await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
             if(IsDisposed) return;
@@ -262,11 +340,16 @@ internal sealed partial class SceneView : GLControl
     {
         NewBuffers();
         ActiveLights=lamps.Length;
+        var details=new Dictionary<Surface,Detail>();
         var vertices=new List<float>();
         var indices=new List<int>();
         foreach(var node in roots.SelectMany(root=>root.Walk()))
         {
             if(!node.Visible || node.Geometry is not Geometry g) continue;
+            var normals=node.BatchNormals??g.Normals;
+            var secondary=node.BatchUV2??g.UV2;
+            Matrix4x4.Invert(node.World,out var inverse);
+            var transpose=Matrix4x4.Transpose(inverse);
             var box=Rect3D.Empty;
             foreach(int i in Exporter.Parts(node))
             {
@@ -281,18 +364,29 @@ internal sealed partial class SceneView : GLControl
                 {
                     if(!remap.TryGetValue(index,out int local))
                     {
-                        local=vertices.Count/5;
+                        local=vertices.Count/12;
                         remap.Add(index,local);
                         var v=Vector3.Transform(g.Vertices[index],node.World);
                         min=Vector3.Min(min,v);
                         max=Vector3.Max(max,v);
                         var uv=g.UV.Length==0?Vector2.Zero:g.UV[index];
+                        var original=uv;
+                        var lm=secondary.Length>index?secondary[index]:uv;
+                        var st=node.LightST;
+                        var normal=normals.Length>index?Vector3.TransformNormal(normals[index],transpose):Vector3.Zero;
                         if(map!=null) uv=uv*map.Scale+map.Offset;
                         vertices.Add(v.X);
                         vertices.Add(v.Y);
                         vertices.Add(v.Z);
                         vertices.Add(uv.X);
                         vertices.Add(1-uv.Y);
+                        vertices.Add(lm.X*st.X+st.Z);
+                        vertices.Add(1-(lm.Y*st.Y+st.W));
+                        vertices.Add(original.X);
+                        vertices.Add(original.Y);
+                        vertices.Add(normal.X);
+                        vertices.Add(normal.Y);
+                        vertices.Add(normal.Z);
                     }
                     indices.Add(local);
                 }
@@ -300,6 +394,12 @@ internal sealed partial class SceneView : GLControl
                 box.Union(new Point3D(max.X,max.Y,max.Z));
                 var list=surface?.Transparent==true?alpha:solid;
                 var part=new Part(node,start,indices.Count-start,Texture(surface?.Preview),(min+max)/2,(max-min).Length()/2);
+                if(surface!=null)
+                {
+                    if(!details.TryGetValue(surface,out var detail)) details[surface]=detail=MakeDetail(surface);
+                    part.Material=detail;
+                }
+                if(node.Baked!=null) part.BakedId=Texture(node.Baked);
                 part.ArrayId=vao;
                 part.Lights=Lamp.SelectFor(lamps,part.Center,part.Radius);
                 list.Add(part);
@@ -382,6 +482,7 @@ internal sealed partial class SceneView : GLControl
             vp.M11,vp.M12,vp.M13,vp.M14,vp.M21,vp.M22,vp.M23,vp.M24,
             vp.M31,vp.M32,vp.M33,vp.M34,vp.M41,vp.M42,vp.M43,vp.M44});
         GL.Uniform4(fogLocation,eye.X,eye.Y,eye.Z,FogDistance);
+        GL.Uniform3(eyeLoc,eye.X,eye.Y,eye.Z);
         GL.Uniform1(lightLocation,(int)Mode);
         if(Mode==Shading.MatCap)
             GL.UniformMatrix3(axesLocation,1,false,new float[]{
@@ -411,6 +512,7 @@ internal sealed partial class SceneView : GLControl
                 && MathF.Abs(Vector3.Dot(up,v))<=z*ty+part.Radius*sy;
         }
         bool highlight=false;
+        Part? previous=null;
         void Submit(Part part)
         {
             if((CullBackFaces || Mode==Shading.Normals) && mirrored!=part.Mirrored)
@@ -430,6 +532,12 @@ internal sealed partial class SceneView : GLControl
             {
                 highlight=selected;
                 GL.Uniform1(pickLocation,highlight?-1:0);
+            }
+            if(!picking && (Mode==Shading.Lit || Mode==Shading.Scene) &&
+                (previous==null || previous.Material!=part.Material || previous.BakedId!=part.BakedId))
+            {
+                BindMaterial(part);
+                previous=part;
             }
             if(!picking && Mode==Shading.Scene)
             {

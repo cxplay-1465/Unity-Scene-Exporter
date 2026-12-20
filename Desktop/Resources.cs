@@ -25,7 +25,7 @@ internal record Map(string Slot, string Name, int Width, int Height, int Format,
         {
             1 => w*h,
             10 => ((w+3)/4)*((h+3)/4)*8,
-            12 or 25 => ((w+3)/4)*((h+3)/4)*16,
+            12 or 24 or 25 or 27 => ((w+3)/4)*((h+3)/4)*16,
             4 or 14 => w*h*4,
             _ => throw new NotSupportedException($"Texture format {Format}")
         };
@@ -55,6 +55,22 @@ internal record Map(string Slot, string Name, int Width, int Height, int Format,
                 break;
             case 10: Bc1.Decompress<ColorBGRA<byte>,byte>(raw,w,h,out bgra); break;
             case 12: Bc3.Decompress<ColorBGRA<byte>,byte>(raw,w,h,out bgra); break;
+            case 27: Bc5.Decompress<ColorBGRA<byte>,byte>(raw,w,h,out bgra); break;
+            case 24:
+                // Preserve HDR range in the 8-bit preview using a reversible tone curve.
+                if((long)w*h>16777216) throw new InvalidDataException("HDR image exceeds the decode limit.");
+                Bc6h.Decompress<ColorRGBA<float>,float>(raw,w,h,false,out byte[] hdr);
+                bgra=new byte[w*h*4];
+                for(int p=0;p<w*h;p++)
+                {
+                    for(int c=0;c<3;c++)
+                    {
+                        float value=Math.Max(0,BitConverter.ToSingle(hdr,p*16+(2-c)*4));
+                        bgra[4*p+c]=(byte)MathF.Round(255*MathF.Sqrt(value/(1+value)));
+                    }
+                    bgra[4*p+3]=255;
+                }
+                break;
             case 25: Bc7.Decompress<ColorBGRA<byte>,byte>(raw,w,h,out bgra); break;
             default:
                 bgra = raw;
@@ -77,6 +93,15 @@ internal class Surface
     public Map? Base => Maps.FirstOrDefault(m=>m.Slot is "_BaseMap" or "_MainTex" or "_BaseColorMap") ?? Maps.FirstOrDefault();
     public BitmapSource? Preview;
     public bool Transparent;
+    public Dictionary<string,float> Scalars=new();
+    public Dictionary<string,Vector3> Colors=new();
+    public Dictionary<string,BitmapSource> Details=new();
+    public Map? Find(params string[] slots)=>Maps.FirstOrDefault(m=>slots.Contains(m.Slot));
+    public Map? Normal=>Find("_BumpMap","_NormalMap","_Normal","_Normals");
+    public Map? Mask=>Find("_MaskMap","_MetallicGlossMap","_MetallicMap","_MetallicRoughnessMap");
+    public Map? Occlusion=>Find("_OcclusionMap","_AOMap","_AmbientOcclusionMap");
+    public Map? Rough=>Find("_RoughnessMap","_Smoothness","_SmoothnessMap");
+    public Map? Emissive=>Find("_EmissionMap","_EmissiveTex","_EmissiveColorMap","_EmissionTex");
 }
 
 internal sealed class Resources(string directory, AssetFile scene, Dictionary<(string,long),BitmapSource>? shared=null) : IDisposable
@@ -142,6 +167,41 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
         return false;
     }
 
+    internal BitmapSource Image(Map map)
+    {
+        if(!images.TryGetValue((map.Path,map.Start),out var image))
+            images[(map.Path,map.Start)]=image=map.Decode(true);
+        return image;
+    }
+
+    internal Map?[] Lightmaps()
+    {
+        var entry=scene.Entries.Values.FirstOrDefault(e=>e.Type==157);
+        if(entry.Size<72) return [];
+        using var r=scene.Object(entry);
+        r.BaseStream.Position=scene.Unity6?36:32;
+        int count=r.ReadInt32();
+        if(count<1 || count>4096 || r.BaseStream.Position+36L*count>entry.Size) return [];
+        var result=new Map?[count];
+        for(int i=0;i<count;i++)
+        {
+            var ptr=Pointer(r);
+            r.BaseStream.Position+=24; // directional map and shadow mask
+            if(ptr.Id==0) continue;
+            try
+            {
+                var asset=Owner(scene,ptr);
+                var texture=asset.Entries[ptr.Id];
+                if(texture.Type!=28) continue;
+                using var t=asset.Object(texture);
+                result[i]=ReadTexture(asset,texture,t,AssetFile.String(t),"Lightmap",Vector2.One,Vector2.Zero);
+            }
+            catch(Exception ex) when(ex is IOException or ArgumentException or KeyNotFoundException or InvalidDataException)
+            { System.Diagnostics.Debug.WriteLine(ex.Message); }
+        }
+        return result;
+    }
+
     public Surface Material(Reference reference)
     {
         if (materials.TryGetValue(reference,out var surface)) return surface;
@@ -188,12 +248,18 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
                 for (int i=0;i<count;i++)
                 {
                     string key=AssetFile.String(r);
-                    string value=group switch
+                    string value;
+                    if(group==0) value=r.ReadInt32().ToString();
+                    else if(group==1)
                     {
-                        0=>r.ReadInt32().ToString(),
-                        1=>r.ReadSingle().ToString("G5"),
-                        _=>$"{r.ReadSingle():G4}, {r.ReadSingle():G4}, {r.ReadSingle():G4}, {r.ReadSingle():G4}"
-                    };
+                        surface.Scalars[key]=r.ReadSingle();
+                        value=surface.Scalars[key].ToString("G5");
+                    }
+                    else
+                    {
+                        var rgb=surface.Colors[key]=AssetFile.Vector(r);
+                        value=$"{rgb.X:G4}, {rgb.Y:G4}, {rgb.Z:G4}, {r.ReadSingle():G4}";
+                    }
                     surface.Settings.Add($"{key} = {value}");
                 }
             }
@@ -203,14 +269,19 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
         {
             try
             {
-                if (!images.TryGetValue((map.Path,map.Start),out var image))
-                    images[(map.Path,map.Start)] = image = map.Decode(true);
+                var image=Image(map);
                 surface.Preview=image;
                 var pixels=new byte[image.PixelWidth*image.PixelHeight*4];
                 image.CopyPixels(pixels,image.PixelWidth*4,0);
                 surface.Transparent=NeedsBlend(pixels,surface);
             }
             catch (Exception e) { surface.Settings.Add(e.Message); }
+        }
+        foreach(var detail in new[]{surface.Normal,surface.Mask,surface.Occlusion,surface.Rough,surface.Emissive})
+        {
+            if(detail==null) continue;
+            try { surface.Details[detail.Slot]=Image(detail); }
+            catch(Exception ex) { surface.Settings.Add(detail.Slot+" · "+ex.Message); }
         }
         return surface;
     }

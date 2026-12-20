@@ -136,6 +136,9 @@ internal sealed class Node
     public Quaternion WorldRotation = Quaternion.Identity;
     public SceneLight? Light;
     public bool Visible;
+    public Map? BakedMap;
+    public System.Windows.Media.Imaging.BitmapSource? Baked;
+    public Vector4 LightST;
     public Reference Mesh;
     public long[] Bones = [];
     public bool Posed;
@@ -181,6 +184,7 @@ internal sealed class SceneData
             throw new NotSupportedException($"Object layouts currently target Unity 2022.3 and 6000.4. Scene version: {file.Version}.");
         var result = new SceneData { Version = file.Version };
         using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
+        var baked=resources.Lightmaps();
         var nodes = new Dictionary<long, Node>();
         foreach (var (id, entry) in file.Entries)
         {
@@ -216,7 +220,17 @@ internal sealed class SceneData
                 if (item.Type is 23 or 137)
                 {
                     node.Visible=cr.ReadBoolean();
-                    cr.BaseStream.Position = file.Unity6 ? 80 : 68;
+                    cr.BaseStream.Position = file.Unity6 ? 44 : 32;
+                    int lightIndex=cr.ReadUInt16();
+                    cr.ReadUInt16();
+                    node.LightST=new(cr.ReadSingle(),cr.ReadSingle(),cr.ReadSingle(),cr.ReadSingle());
+                    if(lightIndex<baked.Length && baked[lightIndex] is Map lightMap)
+                    {
+                        node.BakedMap=lightMap;
+                        try { node.Baked=resources.Image(lightMap); }
+                        catch(Exception ex) { baked[lightIndex]=null; System.Diagnostics.Debug.WriteLine(ex.Message); }
+                    }
+                    cr.BaseStream.Position=file.Unity6?80:68;
                     int count = AssetFile.Count(cr,4096);
                     node.Materials = new Surface[count];
                     for (int i=0;i<count;i++) node.Materials[i]=resources.Material(AssetFile.Pointer(cr));

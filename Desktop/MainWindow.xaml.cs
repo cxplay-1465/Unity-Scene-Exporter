@@ -233,6 +233,7 @@ public partial class MainWindow : Window
             RefreshMarks();
             foreach(var node in container.Walk())
                 foreach(var child in node.Children) parents[child]=node;
+            UseBaked.IsEnabled=parents.Keys.Any(n=>n.Baked!=null);
             IndexAssets();
             Filter(this,null);
 
@@ -377,6 +378,8 @@ public partial class MainWindow : Window
         if (node.Geometry is Geometry g)
         {
             Section("Mesh Filter"); Link(g.Name,1);
+            if(node.BakedMap is Map lm)
+                Label($"Lightmap · {lm.Name} · {lm.Width} × {lm.Height}"+(node.Baked==null?" (!)":""));
             Label((Ui.English?$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} vertices  ·  {g.Parts.Sum(p=>p.Length)/3:N0} tris · {g.Parts.Length} submeshes":$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Sum(p=>p.Length)/3:N0} треуг. · {g.Parts.Length} подмешей"));
         }
         if (node.Light is SceneLight light)
@@ -442,10 +445,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { Status.Text=ex.Message; }
     }
 
+    void ToggleMaps(object sender,RoutedEventArgs e)
+    {
+        View.MaterialMaps=UseMaps.IsChecked==true;
+        View.BakedLighting=UseBaked.IsChecked==true;
+        View.Invalidate();
+    }
+
     void Lighting(object sender,RoutedEventArgs e)
     {
         if(Mode.SelectedItem is not Shading shading) return;
         View.Mode=shading;
+        MaterialPanel.Visibility=shading is Shading.Scene or Shading.Lit?Visibility.Visible:Visibility.Collapsed;
+        UseBaked.Visibility=shading==Shading.Scene?Visibility.Visible:Visibility.Collapsed;
         ExposurePanel.Visibility=View.Mode==Shading.Scene?Visibility.Visible:Visibility.Collapsed;
         View.Invalidate();
     }

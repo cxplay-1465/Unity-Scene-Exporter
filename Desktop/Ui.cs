@@ -12,6 +12,8 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["MapsLabel"]=English?"Material maps":"Карты материалов";
+        resources["BakedLabel"]=English?"Baked lighting":"Запечённый свет";
         resources["FogLabel"]=English?"Fog distance · 0 off (Lit / Scene)":"Туман · 0 выкл. (Lit / Scene)";
         resources["MsaaLabel"]=English?"Anti-aliasing (MSAA)":"Сглаживание (MSAA)";
         resources["FilterLabel"]=English?"Anisotropic filtering":"Анизотропная фильтрация";

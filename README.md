@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.5.0 preview 2 · Final preview
+
+Lit and Scene support common Unity normal, metallic, smoothness, roughness, emission and ambient occlusion maps. Toggle Material maps below the viewport. Scene can also display baked color lightmaps using the renderer index, UV2 (fallback UV0) and per-instance atlas transform. The baked lighting option is disabled when no usable map is found. Custom shaders are approximated. No directional lightmaps, shadow masks or screen-space AO. Material previews use additional RAM and GPU memory. The toggles affect rendering, not asset loading or FBX / BLEND export.
+
+В Lit и Scene доступны карты материалов. Для сравнения включите и выключите их под окном просмотра. В Scene отдельно включается запечённый свет, если у уровня есть подходящая карта. Для проверки используйте PAPERHEAD level6, BatIM level6 и BATDR Old Studio (динамическое освещение). Поддержаны цветовые карты освещения и AO из текстур. Направленные карты, маски теней и экранное затенение не реализованы. Отображение игровых шейдеров приближённое. Переключатели не выгружают карты из памяти и не влияют на экспорт.
+
 ## 1.5.0 preview 1 · Rendering
 
 Choose Unlit, Lit, Scene, Wireframe, MatCap or Normals in the viewport. Normals displays world-space face normals. Settings controls MSAA, anisotropic filtering and preview fog for Lit and Scene. GPU limits apply. Use the axis labels below the view to align or reverse the camera. PNG renders the viewport at the selected width with its original aspect ratio, without UI or selection tint.
