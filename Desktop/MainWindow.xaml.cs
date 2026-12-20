@@ -73,7 +73,7 @@ public partial class MainWindow : Window
     {
         double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
         clock.Restart();
-        if (!Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
+        if (!Viewer.IsVisible || !Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
         var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
@@ -98,7 +98,7 @@ public partial class MainWindow : Window
         View.KeyDown+=(_,e)=>{
             if(Shortcut(KeyInterop.KeyFromVirtualKey((int)e.KeyCode))) { e.SuppressKeyPress=true; return; }
             if(e.Control && e.KeyCode==Forms.Keys.Oemcomma) { e.SuppressKeyPress=true; OpenSettings(this,null); return; }
-            if (selected==null) return;
+            if (selected==null || page=="Assets") return;
             if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
             if (e.KeyCode==Forms.Keys.H && e.Alt) View.Restore();
             else if (e.KeyCode==Forms.Keys.H) View.Hide(selected);
@@ -108,7 +108,7 @@ public partial class MainWindow : Window
         movement.Start();
         Closed+=(_,_)=> { movement.Stop(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
-        PreviewKeyDown += (_,e)=> { if (Workspace.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
+        PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
         Closed += (_,_)=> { player.Close(); try { Directory.Delete(cache,true); } catch (IOException) {} };
         Loaded += (_,_)=> { if (!string.IsNullOrWhiteSpace(path)) Open(Path.GetFullPath(path)); else Status.Text="Откройте папку *_Data и выберите сцену."; };
@@ -214,12 +214,15 @@ public partial class MainWindow : Window
         finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
     }
 
-    sealed record AssetRow(string Name,Node Owner,object? Resource=null)
+    sealed class AssetRow(string name,Node owner,object? resource=null):System.ComponentModel.INotifyPropertyChanged
     {
-        public ImageSource? Thumb=>Resource switch {
-            Surface m=>m.Preview,
-            Map map=>Owner.Materials.FirstOrDefault(m=>m.Base==map)?.Preview,
-            _=>Owner.Materials.FirstOrDefault()?.Preview };
+        public string Name { get; }=name;
+        public Node Owner { get; }=owner;
+        public object? Resource { get; }=resource;
+        public ImageSource? Thumb {get;set;}
+        public string Symbol=>Resource switch { Clip _=>"♫",SceneLight=>"☼",_=>"" };
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public void SetImage(ImageSource? value) { Thumb=value; PropertyChanged?.Invoke(this,new(nameof(Thumb))); }
         public long Size=>Resource switch { Map map=>map.Size,Clip c=>c.Size,Surface m=>m.Maps.Sum(t=>(long)t.Size),_=>Owner.Geometry?.Vertices.Length??0 };
         public string Info=>Resource switch { Map m=>$"{m.Width} × {m.Height} · {Size/1024:N0} КБ",Clip _=>$"{Size/1024:N0} КБ", Surface m=>$"Карт {m.Maps.Count}", SceneLight=>Owner.Name,_=>$"{Size:N0} вершин" };
         public override string ToString()=>Name;
@@ -228,6 +231,7 @@ public partial class MainWindow : Window
 
     void IndexAssets()
     {
+        ClearTiles();
         foreach(var list in catalogs) list.Clear();
         var seen=new HashSet<object>();
         foreach(var node in parents.Keys)
@@ -260,7 +264,9 @@ public partial class MainWindow : Window
 
     void AssetSelected(object sender,SelectionChangedEventArgs e)
     {
-        PreviewAsset(e.AddedItems.Count>0?e.AddedItems[0] as AssetRow:Assets.SelectedItem as AssetRow);
+        var row=e.AddedItems.Count>0?e.AddedItems[0] as AssetRow:Assets.SelectedItem as AssetRow;
+        if(page=="Assets" && Gallery.IsVisible) SelectTile(row);
+        else PreviewAsset(row);
     }
 
     void Filter(object sender,TextChangedEventArgs? e)
@@ -269,7 +275,11 @@ public partial class MainWindow : Window
         if(Catalog.SelectedIndex>0)
         {
             var matches=catalogs[Catalog.SelectedIndex].Where(a=>(Stars.IsChecked!=true || stars.Contains(StarKey(a))) && a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase));
+            Tiles(true);
             Assets.ItemsSource=(SortSize.IsChecked==true?matches.OrderByDescending(a=>a.Size):matches).ToArray();
+            GalleryCount.Text=$"{((ComboBoxItem)Catalog.SelectedItem).Content}  ·  {Assets.Items.Count:N0}";
+            if(Assets.Items.Count>0) Assets.ScrollIntoView(Assets.Items[0]);
+            ScheduleTiles();
             return;
         }
         Tree.Items.Clear();

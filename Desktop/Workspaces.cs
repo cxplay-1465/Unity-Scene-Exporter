@@ -102,9 +102,10 @@ public partial class MainWindow
         }
         if(key==Key.O && mods==ModifierKeys.Control && Browse.IsEnabled) { Choose(this,new()); return true; }
         if(!Workspace.IsVisible || (!compact && Keyboard.FocusedElement is TextBox)) return false;
+        if(page=="Assets" && !compact && key==Key.Escape && Viewer.IsVisible) { Tiles(true); return true; }
         if(key==Key.Tab || (key==Key.Escape && compact)) { Compact(!compact); return true; }
         if(key==Key.F && mods==ModifierKeys.Control) { Search.Focus(); Search.SelectAll(); return true; }
-        if(selected==null) return false;
+        if(selected==null || (page=="Assets" && currentAsset==null)) return false;
         if(key==Key.C && mods==ModifierKeys.Control) { Copy(selected.Name); return true; }
         if(key==Key.E && mods.HasFlag(ModifierKeys.Control) && !busy)
         {
@@ -155,6 +156,7 @@ public partial class MainWindow
             saved=(yaw,pitch,distance,center,fly,speed,(string)Navigation.Content,Hint.Text);
             if(fly) ToggleNavigation(this,new());
             Star.IsEnabled=FindOwner.IsEnabled=false;
+            currentAsset=null;
         }
         page=target;
         Visibility Show(bool v)=>v?Visibility.Visible:Visibility.Collapsed;
@@ -169,8 +171,10 @@ public partial class MainWindow
         }
         WorkspaceTitle.Text=assets?"Ресурсы открытых сцен":"Scene Hierarchy";
         AssetTools.Visibility=Catalog.Visibility=Stars.Visibility=Star.Visibility=FindOwner.Visibility=Show(assets);
+        Tiles(assets);
         if(!assets) Catalog.SelectedIndex=0;
         else if(Catalog.SelectedIndex==0) Catalog.SelectedIndex=1;
+        if(assets && Assets.SelectedItem is AssetRow tile && currentAsset==null) SelectTile(tile);
         if(page=="Home")
         {
             Recent.Children.Clear();

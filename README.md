@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.3.0 night 2
+
+Assets shows a tile gallery with on-demand mesh thumbnails. Double-click a tile or press Enter to inspect it. Esc returns to the gallery. Use Ctrl or Shift to select multiple meshes.
+
+В Assets появилась галерея с миниатюрами мешей. Двойной щелчок или Enter открывает крупный просмотр, Esc возвращает к плиткам. Ctrl и Shift позволяют выбрать несколько мешей.
+
 ## 1.3.0 night 1
 
 Home remembers recent games and levels. Scene and Assets share the loaded scene. Use Ctrl+F to search, Tab to hide panels, F11 for fullscreen and Ctrl+, for settings. Select meshes with Ctrl or Shift in Assets to queue multiple exports. The Export page snapshots format, rig, texture, lighting and output settings when adding jobs. Ctrl+E exports the selected mesh immediately, Ctrl+Shift+E exports its branch. Jobs are held in memory until the app closes. Recent paths, favorites and window sizes are stored locally in `%LOCALAPPDATA%\UnitySceneExporter\library.json`.
