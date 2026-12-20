@@ -67,7 +67,7 @@ public partial class MainWindow
             return;
         }
         Inspect(row.Owner);
-        Star.Content=stars.Contains(StarKey(row))?"★ Убрать из избранного":"☆ В избранное";
+        Star.Content=stars.Contains(StarKey(row))?(Ui.English?"★ Remove favorite":"★ Убрать из избранного"):(Ui.English?"☆ Add favorite":"☆ В избранное");
     }
     void Scrolled(object sender,ScrollChangedEventArgs e)
     {

@@ -29,8 +29,8 @@ public partial class MainWindow
         InstancePanel.Visibility=Visibility.Collapsed;
         Instances.ItemsSource=null;
         RangeFilter.ItemsSource=Catalog.SelectedIndex switch {
-            1=>new[]{"Все меши","До 999 треугольников","1 000 – 9 999","10 000 и больше"},
-            3=>new[]{"Любая длинная сторона","До 512 px","513 – 1 024 px","1 025 – 2 048 px","Больше 2 048 px"},
+            1=>new[]{(Ui.English?"All meshes":"Все меши"),(Ui.English?"Up to 999 triangles":"До 999 треугольников"),"1 000 – 9 999",(Ui.English?"10,000 or more":"10 000 и больше")},
+            3=>new[]{(Ui.English?"Any long edge":"Любая длинная сторона"),(Ui.English?"Up to 512 px":"До 512 px"),"513 – 1 024 px","1 025 – 2 048 px",(Ui.English?"Over 2,048 px":"Больше 2 048 px")},
             _=>Array.Empty<string>()
         };
         RangeFilter.Visibility=RangeFilter.Items.Count>0?Visibility.Visible:Visibility.Collapsed;
@@ -63,7 +63,7 @@ public partial class MainWindow
             .Select(n=>new Placement($"{n.Name} #{n.Id} · {NodePath(n)}",n)).ToArray();
         Instances.ItemsSource=entries;
         Instances.SelectedIndex=0;
-        InstanceCount.Text=$"Экземпляры · {entries.Length}";
+        InstanceCount.Text=(Ui.English?$"Instances · {entries.Length}":$"Экземпляры · {entries.Length}");
         InstancePanel.Visibility=Visibility.Visible;
     }
     void JumpInstance(object sender,RoutedEventArgs e)
@@ -75,13 +75,13 @@ public partial class MainWindow
         Search.Clear();
         RevealNode(n);
         Frame(n.Walk());
-        if(View.IsHidden(n)) Status.Text="Объект скрыт · H для показа";
+        if(View.IsHidden(n)) Status.Text=(Ui.English?"Object hidden · H to show":"Объект скрыт · H для показа");
     }
 
     sealed record Bookmark(string Folder,string Level,string Title,long? ObjectId,
         double X,double Y,double Z,double Yaw,double Pitch,double Distance,bool Fly,double Speed)
     {
-        public override string ToString()=>$"{(ObjectId.HasValue?"Объект":"Камера")} · {Title} ({Level})";
+        public override string ToString()=>$"{(ObjectId.HasValue?(Ui.English?"Object":"Объект"):(Ui.English?"Camera":"Камера"))} · {Title} ({Level})";
     }
     List<Bookmark> bookmarks=[];
     void RefreshMarks()
@@ -98,15 +98,15 @@ public partial class MainWindow
     void AddCamera(object sender,RoutedEventArgs e)=>AddMark(null);
     void AddObject(object sender,RoutedEventArgs e)
     {
-        if(selected==null || !parents.ContainsKey(selected)) { Status.Text="Выберите объект в иерархии."; return; }
+        if(selected==null || !parents.ContainsKey(selected)) { Status.Text=(Ui.English?"Select an object in the hierarchy.":"Выберите объект в иерархии."); return; }
         AddMark(selected);
     }
     void AddMark(Node? n)
     {
         string level=n!=null?LevelOf(n):(Scenes.SelectedItem as Level)?.File??"";
-        if(!loaded.Contains(level) || !Scenes.IsEnabled) { Status.Text="Дождитесь открытия уровня."; return; }
+        if(!loaded.Contains(level) || !Scenes.IsEnabled) { Status.Text=(Ui.English?"Wait for the level to load.":"Дождитесь открытия уровня."); return; }
         var title=MarkTitle.Text.Trim();
-        if(title=="") title=n?.Name??$"Вид {Marks.Items.Count+1}";
+        if(title=="") title=n?.Name??(Ui.English?$"View {Marks.Items.Count+1}":$"Вид {Marks.Items.Count+1}");
         bookmarks.Add(new(folder,level,title,n?.Id,center.X,center.Y,center.Z,yaw,pitch,distance,fly,speed));
         MarkTitle.Clear();
         RefreshMarks();
@@ -126,13 +126,13 @@ public partial class MainWindow
         {
             var n=parents.Keys.FirstOrDefault(x=>x.Id==id && LevelOf(x)==b.Level);
             if(n!=null) Visit(n);
-            else Status.Text="Объект не найден в текущей версии уровня.";
+            else Status.Text=(Ui.English?"Object not found in this version of the level.":"Объект не найден в текущей версии уровня.");
             return;
         }
         if(fly!=b.Fly) ToggleNavigation(this,new());
         center=new(b.X,b.Y,b.Z);
         yaw=b.Yaw; pitch=b.Pitch; distance=b.Distance; speed=b.Speed;
-        if(fly) Navigation.Content=$"Полёт · {speed:G3} м/с";
+        if(fly) Navigation.Content=(Ui.English?$"Fly · {speed:G3} m/s":$"Полёт · {speed:G3} м/с");
         UpdateCamera();
         View.Focus();
     }

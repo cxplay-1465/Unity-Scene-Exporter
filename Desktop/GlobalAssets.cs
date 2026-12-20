@@ -15,7 +15,8 @@ public partial class MainWindow
 {
     sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
     {
-        public string Source=>$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б";
+        public string Display=>Ui.Display(Name);
+        public string Source=>(Ui.English?$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} B":$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б");
     }
     List<Hit>? library;
     int skipped;
@@ -63,9 +64,9 @@ public partial class MainWindow
     }
     async void StartGlobal()
     {
-        if(folder=="") { IndexStatus.Text="Сначала откройте папку *_Data."; return; }
+        if(folder=="") { IndexStatus.Text=(Ui.English?"Open a *_Data folder first.":"Сначала откройте папку *_Data."); return; }
         if(library!=null || scanning!=null) return;
-        IndexStatus.Text="Поиск ресурсов…";
+        IndexStatus.Text=(Ui.English?"Indexing assets…":"Поиск ресурсов…");
         var dir=folder;
         using var source=new CancellationTokenSource();
         scanning=source;
@@ -88,9 +89,9 @@ public partial class MainWindow
         var kind=(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
         var q=Query.Text.Trim();
         var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind) &&
-            (h.Name.Contains(q,StringComparison.OrdinalIgnoreCase) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
+            (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
         Results.ItemsSource=rows;
-        IndexStatus.Text=$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}";
+        IndexStatus.Text=(Ui.English?$"Found {rows.Length:N0} of {library.Count:N0} · errors {skipped}":$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}");
     }
 
     static object? ReadHit(Hit hit)
@@ -114,7 +115,7 @@ public partial class MainWindow
         SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
         ResourceInfo.Text="";
         if(Results.SelectedItem is not Hit hit) return;
-        ResourceInfo.Text=hit.Name+"\n"+hit.Source;
+        ResourceInfo.Text=hit.Display+"\n"+hit.Source;
         try
         {
             var (value,image)=await Task.Run(()=>{
@@ -126,13 +127,13 @@ public partial class MainWindow
             resource=value;
             ResourceImage.Source=image;
             ResourceInfo.Text+="\n"+(value switch {
-                Node n=>$"{n.Geometry!.Vertices.Length:N0} вершин · {n.Geometry.Parts.Sum(p=>p.Length)/3:N0} треугольников",
+                Node n=>(Ui.English?$"{n.Geometry!.Vertices.Length:N0} vertices · {n.Geometry.Parts.Sum(p=>p.Length)/3:N0} triangles":$"{n.Geometry!.Vertices.Length:N0} вершин · {n.Geometry.Parts.Sum(p=>p.Length)/3:N0} треугольников"),
                 Map m=>$"{m.Width} × {m.Height} · Unity #{m.Format}",
                 Surface s=>string.Join("\n",s.Maps.Select(m=>m.Slot+" · "+m.Name)),
-                Clip c=>$"{c.Size:N0} Б",_=>"Только сведения о клипе" });
+                Clip c=>(Ui.English?$"{c.Size:N0} B":$"{c.Size:N0} Б"),_=>(Ui.English?"Clip metadata only":"Только сведения о клипе") });
             if(value is Node or Map or UnitySceneExporter.Clip)
             {
-                SaveResource.Content=value is Node?"Добавить меш без материалов в очередь":value is Map?"Сохранить PNG":"Сохранить аудио";
+                SaveResource.Content=value is Node?(Ui.English?"Queue mesh without materials":"Добавить меш без материалов в очередь"):value is Map?(Ui.English?"Save PNG":"Сохранить PNG"):(Ui.English?"Save audio":"Сохранить аудио");
                 SaveResource.Visibility=Visibility.Visible;
             }
             if(value is Clip) Listen.Visibility=Visibility.Visible;

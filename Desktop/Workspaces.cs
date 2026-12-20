@@ -51,13 +51,18 @@ public partial class MainWindow
             }
         } catch(Exception ex) { Status.Text=ex.Message; }
         ApplyTileSize();
-        Closing+=(_,e)=>{ if(busy) { e.Cancel=true; Status.Text="Дождитесь завершения экспорта."; } else SaveLibrary(); };
+        Closing+=(_,e)=>{ if(busy) { e.Cancel=true; Status.Text=(Ui.English?"Wait for the export to finish.":"Дождитесь завершения экспорта."); } else SaveLibrary(); };
         PreviewKeyDown+=(_,e)=>{ if(!e.Handled && Shortcut(e.Key==Key.System?e.SystemKey:e.Key)) e.Handled=true; };
         Tree.PreviewMouseRightButtonDown+=(_,e)=>{
             var obj=e.OriginalSource as DependencyObject;
             while(obj is Visual && obj is not TreeViewItem) obj=VisualTreeHelper.GetParent(obj);
             if(obj is TreeViewItem item) item.IsSelected=true;
         };
+        BuildTreeMenu();
+        Go("Home");
+    }
+    void BuildTreeMenu()
+    {
         Tree.ContextMenu=new ContextMenu();
         void Item(string title,Action<Node> action)
         {
@@ -65,20 +70,19 @@ public partial class MainWindow
             item.Click+=(_,_)=>{ if(selected!=null) action(selected); };
             Tree.ContextMenu.Items.Add(item);
         }
-        Item("В фокус     F",n=>Frame(n.Walk()));
-        Item("Изолировать     /",_=>Solo(this,new()));
-        Item("Скрыть ветку",n=>{ View.Hide(n); RefreshVisibility(); });
-        Item("Показать ветку",n=>{ View.ShowBranch(n); RefreshVisibility(); });
-        Item("Показать всё     Alt+H",_=>RestoreItems(this,new()));
-        Item("Родитель",n=>{if(parents.TryGetValue(n,out var p)) RevealNode(p);});
-        Item("Первый дочерний объект",n=>{if(n.Children.Count>0) RevealNode(n.Children[0]);});
-        Item("Найти меш в Assets",n=>FindAsset(n,1,null));
-        Item("Копировать имя",n=>Copy(n.Name));
-        Item("Копировать путь",n=>Copy(NodePath(n)));
-        Item("Копировать Transform",n=>Copy($"{n.Position} {n.Rotation} {n.Scale}"));
-        Item("В очередь · ветка",n=>AddJob(n,true));
-        Item("Экспорт…",_=>Go("Export"));
-        Go("Home");
+        Item((Ui.English?"Frame     F":"В фокус     F"),n=>Frame(n.Walk()));
+        Item((Ui.English?"Isolate     /":"Изолировать     /"),_=>Solo(this,new()));
+        Item((Ui.English?"Hide branch":"Скрыть ветку"),n=>{ View.Hide(n); RefreshVisibility(); });
+        Item((Ui.English?"Show branch":"Показать ветку"),n=>{ View.ShowBranch(n); RefreshVisibility(); });
+        Item((Ui.English?"Show all     Alt+H":"Показать всё     Alt+H"),_=>RestoreItems(this,new()));
+        Item((Ui.English?"Parent":"Родитель"),n=>{if(parents.TryGetValue(n,out var p)) RevealNode(p);});
+        Item((Ui.English?"First child":"Первый дочерний объект"),n=>{if(n.Children.Count>0) RevealNode(n.Children[0]);});
+        Item((Ui.English?"Find mesh in Assets":"Найти меш в Assets"),n=>FindAsset(n,1,null));
+        Item((Ui.English?"Copy name":"Копировать имя"),n=>Copy(n.Name));
+        Item((Ui.English?"Copy path":"Копировать путь"),n=>Copy(NodePath(n)));
+        Item((Ui.English?"Copy transform":"Копировать Transform"),n=>Copy($"{n.Position} {n.Rotation} {n.Scale}"));
+        Item((Ui.English?"Queue branch":"В очередь · ветка"),n=>AddJob(n,true));
+        Item((Ui.English?"Export…":"Экспорт…"),_=>Go("Export"));
     }
     static void Copy(string value)
     {
@@ -143,7 +147,7 @@ public partial class MainWindow
     (double yaw,double pitch,double distance,Point3D center,bool fly,double speed,string nav,string hint) saved;
     void Go(string target)
     {
-        if(target=="Assets" && (!Scenes.IsEnabled || scene==null)) { Status.Text="Сначала откройте сцену."; return; }
+        if(target=="Assets" && (!Scenes.IsEnabled || scene==null)) { Status.Text=(Ui.English?"Open a scene first.":"Сначала откройте сцену."); return; }
         if(compact) Compact(false);
         if(page=="Assets" && target!="Assets")
         {
@@ -179,7 +183,7 @@ public partial class MainWindow
         }
         MarksPanel.Visibility=Show(!assets);
         if(!assets) InstancePanel.Visibility=Visibility.Collapsed;
-        WorkspaceTitle.Text=assets?"Ресурсы открытых сцен":"Scene Hierarchy";
+        WorkspaceTitle.Text=assets?(Ui.English?"Open scene assets":"Ресурсы открытых сцен"):"Scene Hierarchy";
         AssetTools.Visibility=Catalog.Visibility=Stars.Visibility=Star.Visibility=FindOwner.Visibility=Show(assets);
         Tiles(assets);
         if(!assets) Catalog.SelectedIndex=0;
@@ -191,11 +195,11 @@ public partial class MainWindow
             foreach(var game in history.ToArray())
             {
                 var panel=new DockPanel();
-                var forget=new Button {Content="×",ToolTip="Убрать из списка"};
+                var forget=new Button {Content="×",ToolTip=(Ui.English?"Remove from list":"Убрать из списка")};
                 DockPanel.SetDock(forget,Dock.Right);
                 forget.Click+=(_,_)=>{ history.Remove(game); SaveLibrary(); Go("Home"); };
                 panel.Children.Add(forget);
-                var button=new Button { Content=$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   сцен {game.Count}\n{game.Title}", ToolTip=game.Path,IsEnabled=Scenes.IsEnabled };
+                var button=new Button { Content=(Ui.English?$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   scenes {game.Count}\n{game.Title}":$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   сцен {game.Count}\n{game.Title}"), ToolTip=game.Path,IsEnabled=Scenes.IsEnabled };
                 button.Click+=(_,_)=>Open(game.Path);
                 panel.Children.Add(button);
                 Recent.Children.Add(panel);
@@ -203,7 +207,7 @@ public partial class MainWindow
         }
         if(page=="Export")
         {
-            Candidate.Text=selected==null?"Выберите объект в Scene":NodePath(selected);
+            Candidate.Text=selected==null?(Ui.English?"Select an object in Scene":"Выберите объект в Scene"):NodePath(selected);
             Destination.Text=preferences.Output;
             BranchButton.IsEnabled=selected!=null;
             MeshButton.IsEnabled=selected?.Geometry!=null;
@@ -220,7 +224,7 @@ public partial class MainWindow
         if(!stars.Add(key)) stars.Remove(key);
         SaveLibrary();
         if(Stars.IsChecked==true) Filter(this,null);
-        else Star.Content=stars.Contains(key)?"★ Убрать из избранного":"☆ В избранное";
+        else Star.Content=stars.Contains(key)?(Ui.English?"★ Remove favorite":"★ Убрать из избранного"):(Ui.English?"☆ Add favorite":"☆ В избранное");
     }
     void FindScene(object sender,RoutedEventArgs e)
     {
@@ -230,7 +234,7 @@ public partial class MainWindow
     {
         var match=catalogs[index].FirstOrDefault(a=>index==1?a.Owner.Geometry==n.Geometry:
             resource is Map m && a.Resource is Map other?m.Path==other.Path && m.Start==other.Start:a.Resource==resource);
-        if(match==null) { Status.Text="Ресурс не найден"; return; }
+        if(match==null) { Status.Text=(Ui.English?"Asset not found":"Ресурс не найден"); return; }
         Go("Assets");
         Stars.IsChecked=false;
         Catalog.SelectedIndex=index;
@@ -251,7 +255,7 @@ public partial class MainWindow
         FindOwner.IsEnabled=Star.IsEnabled=row!=null;
         if(row==null) return;
         Inspect(row.Owner);
-        Star.Content=stars.Contains(StarKey(row))?"★ Убрать из избранного":"☆ В избранное";
+        Star.Content=stars.Contains(StarKey(row))?(Ui.English?"★ Remove favorite":"★ Убрать из избранного"):(Ui.English?"☆ Add favorite":"☆ В избранное");
         Frame([row.Owner]);
         try {
             var image=row.Resource switch { Map map=>map.Decode(true), Surface m=>m.Preview,_=>null };
@@ -265,7 +269,7 @@ public partial class MainWindow
     }
     record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights)
     {
-        public override string ToString()=>Root.Name+"   ·   "+(Branch?"ветка":"меш")+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?" · риг":"")+(Maps?" · текстуры":"")+(Lights?" · свет":"")+"   ·   "+Target;
+        public override string ToString()=>Root.Name+"   ·   "+(Branch?(Ui.English?"branch":"ветка"):(Ui.English?"mesh":"меш"))+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?(Ui.English?" · rig":" · риг"):"")+(Maps?(Ui.English?" · textures":" · текстуры"):"")+(Lights?(Ui.English?" · lights":" · свет"):"")+"   ·   "+Target;
     }
     void Enqueue(object sender,RoutedEventArgs e)
     {
@@ -273,10 +277,10 @@ public partial class MainWindow
     }
     bool AddJob(Node n,bool branch)
     {
-        if(!branch && n.Geometry==null) { Status.Text="Выберите меш."; return false; }
+        if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return false; }
         var job=new Job(n,branch,Path.Combine(preferences.Output,Path.GetFileName(folder),"Meshes"),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true);
         Queue.Items.Add(job);
-        Status.Text="В очереди "+Queue.Items.Count+" · "+n.Name;
+        Status.Text=(Ui.English?"Queued ":"В очереди ")+Queue.Items.Count+" · "+n.Name;
         return true;
     }
     void RemoveJob(object sender,RoutedEventArgs e)
@@ -310,7 +314,7 @@ public partial class MainWindow
         int i=0;
         foreach(var job in jobs)
         {
-            Status.Text=$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}";
+            Status.Text=(Ui.English?$"Export {++i}/{jobs.Length} · {job.Root.Name}":$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}");
             try {
                 var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights));
                 lastOutput=job.Target;
@@ -322,6 +326,6 @@ public partial class MainWindow
         Remove.IsEnabled=Run.IsEnabled=true;
         Actions.IsEnabled=selected!=null;
         if(Scenes.IsEnabled) Progress.Visibility=Visibility.Collapsed;
-        Status.Text=$"Экспорт завершён · осталось в очереди {Queue.Items.Count}";
+        Status.Text=(Ui.English?$"Export complete · remaining jobs {Queue.Items.Count}":$"Экспорт завершён · осталось в очереди {Queue.Items.Count}");
     }
 }

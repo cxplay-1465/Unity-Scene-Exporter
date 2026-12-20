@@ -29,6 +29,7 @@ public partial class MainWindow : Window
 
     void ApplyPreferences()
     {
+        Ui.Apply(Resources,preferences);
         preferences.ApplyTheme(this);
         blender = string.IsNullOrWhiteSpace(preferences.BlenderPath) ? Exporter.Blender() ?? "" : preferences.BlenderPath;
         View.CullBackFaces = preferences.CullBackFaces;
@@ -43,7 +44,18 @@ public partial class MainWindow : Window
         var previous=page;
         var editor=new SettingsWindow(preferences);
         editor.Done+=value=>{
-            if(value!=null) { preferences=value; ApplyPreferences(); }
+            if(value!=null)
+            {
+                preferences=value;
+                ApplyPreferences();
+                BuildTreeMenu();
+                Queue.Items.Refresh();
+                RefreshMarks();
+                if(scene!=null) Filter(this,null);
+                if(library!=null) SearchGlobal(this,new());
+                Status.Text=Ui.English?"Settings saved":"Настройки сохранены";
+                NavigationLabels();
+            }
             Go(previous);
         };
         SettingsPage.Content=editor;
@@ -64,10 +76,14 @@ public partial class MainWindow : Window
     void ToggleNavigation(object sender,RoutedEventArgs e)
     {
         fly=!fly;
-        Navigation.Content=fly?"Полёт":"Орбита";
-        Hint.Text=fly?"ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость"
-            :"ЛКМ  выбор   ·   ПКМ  вращение   ·   СКМ  сдвиг   ·   Колесо  масштаб";
+        NavigationLabels();
         View.Focus();
+    }
+    void NavigationLabels()
+    {
+        Navigation.Content=fly?(Ui.English?"Fly":"Полёт"):(Ui.English?"Orbit":"Орбита");
+        Hint.Text=fly?(Ui.English?"RMB look   ·   WASD fly   ·   Q/E height   ·   Shift boost   ·   Wheel speed":"ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость")
+            :(Ui.English?"LMB select   ·   RMB rotate   ·   MMB pan   ·   Wheel zoom":"ЛКМ  выбор   ·   ПКМ  вращение   ·   СКМ  сдвиг   ·   Колесо  масштаб");
     }
 
     void Tick(object? sender,EventArgs e)
@@ -110,12 +126,12 @@ public partial class MainWindow : Window
         PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && Keyboard.FocusedElement is not TextBox && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
         Closed += (_,_)=> { player.Close(); try { Directory.Delete(cache,true); } catch (IOException) {} };
-        Loaded += (_,_)=> { if (!string.IsNullOrWhiteSpace(path)) Open(Path.GetFullPath(path)); else Status.Text="Откройте папку *_Data и выберите сцену."; };
+        Loaded += (_,_)=> { if (!string.IsNullOrWhiteSpace(path)) Open(Path.GetFullPath(path)); else Status.Text=(Ui.English?"Open a *_Data folder and select a scene.":"Откройте папку *_Data и выберите сцену."); };
     }
 
     void Choose(object sender,RoutedEventArgs e)
     {
-        var dialog=new OpenFolderDialog { Title="Выберите каталог игры *_Data" };
+        var dialog=new OpenFolderDialog { Title=(Ui.English?"Choose a game *_Data folder":"Выберите каталог игры *_Data") };
         if (Scenes.IsEnabled && dialog.ShowDialog()==true) Open(dialog.FolderName);
     }
 
@@ -150,7 +166,7 @@ public partial class MainWindow : Window
         {
             var names=Directory.EnumerateFiles(path,"level*").Select(Path.GetFileName)
                 .Where(n=>n!=null && int.TryParse(n.AsSpan(5),out _)).OrderBy(n=>int.Parse(n![5..])).ToList();
-            if (names.Count==0) throw new InvalidDataException("В папке нет файлов levelN.");
+            if (names.Count==0) throw new InvalidDataException((Ui.English?"No levelN files in this folder.":"В папке нет файлов levelN."));
             Go("Scene");
             Additive.IsChecked=false;
             var titles=SceneNames(path);
@@ -173,7 +189,7 @@ public partial class MainWindow : Window
         Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=false;
         player.Close();
         Actions.IsEnabled=false;
-        Status.Text="Загрузка "+level+"…";
+        Status.Text=(Ui.English?"Loading ":"Загрузка ")+level+"…";
         try
         {
             if(!append)
@@ -193,13 +209,14 @@ public partial class MainWindow : Window
             View.Selection=null;
             Details.Children.Clear();
             Search.Clear();
+            if(!append) Ui.ClearHints();
             var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File),sharedImages));
             if(View.IsDisposed) return;
             scene??=new SceneData { Version=data.Version };
             var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
             container.Children.AddRange(data.Roots);
             scene.Roots.Add(container);
-            Status.Text="Подготовка геометрии и света · "+level;
+            Status.Text=(Ui.English?"Preparing geometry and lights · ":"Подготовка геометрии и света · ")+level;
             try { await View.AppendAsync(scene,container); }
             catch { scene.Roots.Remove(container); throw; }
             if(View.IsDisposed) return;
@@ -215,7 +232,7 @@ public partial class MainWindow : Window
             Filter(this,null);
 
             if(!append || scene.Meshes==data.Meshes) Fit(this,e);
-            Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
+            Status.Text=(Ui.English?$"Unity {scene.Version}    ·    {parents.Count:N0} objects    ·    {scene.Meshes:N0} meshes    ·    Lights {View.ActiveLights}/{catalogs[5].Count}    ·    Skipped {scene.MeshErrors}    {scene.FirstMeshError}":$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}");
         }
         catch (Exception ex) { Status.Text=ex.Message; }
         finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
@@ -226,13 +243,14 @@ public partial class MainWindow : Window
         public string Name { get; }=name;
         public Node Owner { get; }=owner;
         public object? Resource { get; }=resource;
+        public string Display=>Ui.Display(Name);
         public ImageSource? Thumb {get;set;}
         public string Symbol=>Resource switch { Clip _=>"♫",SceneLight=>"☼",_=>"" };
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public void SetImage(ImageSource? value) { Thumb=value; PropertyChanged?.Invoke(this,new(nameof(Thumb))); }
         public int Triangles=>Owner.Geometry?.Parts.Sum(p=>p.Length/3)??0;
         public long Size=>Resource switch { Map map=>map.Size,Clip c=>c.Size,Surface m=>m.Maps.Sum(t=>(long)t.Size),_=>Owner.Geometry?.Vertices.Length??0 };
-        public string Info=>Resource switch { Map m=>$"{m.Width} × {m.Height} · {Size/1024:N0} КБ",Clip _=>$"{Size/1024:N0} КБ", Surface m=>$"Карт {m.Maps.Count}", SceneLight=>Owner.Name,_=>$"{Triangles:N0} треуг." };
+        public string Info=>Resource switch { Map m=>(Ui.English?$"{m.Width} × {m.Height} · {Size/1024:N0} KB":$"{m.Width} × {m.Height} · {Size/1024:N0} КБ"),Clip _=>(Ui.English?$"{Size/1024:N0} KB":$"{Size/1024:N0} КБ"), Surface m=>(Ui.English?$"Maps {m.Maps.Count}":$"Карт {m.Maps.Count}"), SceneLight=>Owner.Name,_=>(Ui.English?$"{Triangles:N0} tris":$"{Triangles:N0} треуг.") };
         public override string ToString()=>Name;
     }
     readonly List<AssetRow>[] catalogs=[[],[],[],[],[],[]];
@@ -283,7 +301,7 @@ public partial class MainWindow : Window
         if (scene==null) return;
         if(Catalog.SelectedIndex>0)
         {
-            var matches=catalogs[Catalog.SelectedIndex].Where(a=>MatchesRange(a) && (Stars.IsChecked!=true || stars.Contains(StarKey(a))) && a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase));
+            var matches=catalogs[Catalog.SelectedIndex].Where(a=>MatchesRange(a) && (Stars.IsChecked!=true || stars.Contains(StarKey(a))) && Ui.MatchName(a.Name,Search.Text));
             Tiles(true);
             Assets.ItemsSource=(SortSize.IsChecked==true?matches.OrderByDescending(a=>a.Size):matches).ToArray();
             GalleryCount.Text=$"{((ComboBoxItem)Catalog.SelectedItem).Content}  ·  {Assets.Items.Count:N0}";
@@ -295,7 +313,7 @@ public partial class MainWindow : Window
         rows.Clear();
         void Add(Node node,ItemsControl parent)
         {
-            var item=new TreeViewItem { Header=node.ToString(), Tag=node };
+            var item=new TreeViewItem { Header=Ui.Display(node.ToString()), ToolTip=Ui.Display(node.Name), Tag=node };
             if(View.IsHidden(node)) item.Foreground=(Brush)Resources["Secondary"];
             rows[node]=item;
             parent.Items.Add(item);
@@ -312,7 +330,7 @@ public partial class MainWindow : Window
         }
         if (Search.Text.Length==0) foreach (var root in scene.Roots) Add(root,Tree);
         else foreach (var n in scene.Roots.SelectMany(r=>r.Walk()))
-            if (n.ToString().Contains(Search.Text,StringComparison.OrdinalIgnoreCase) ||
+            if (Ui.MatchName(n.ToString(),Search.Text) ||
                 (n.Components.Contains(82) && "AudioSource".Contains(Search.Text,StringComparison.OrdinalIgnoreCase))) Add(n,Tree);
     }
 
@@ -346,36 +364,36 @@ public partial class MainWindow : Window
         void Label(string text,bool bold=false) => group.Children.Add(new TextBlock {
             Text=text, Margin=new Thickness(0,bold?12:3,4,3), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
             Foreground=(Brush)Resources[bold?"Ink":"Secondary"], TextWrapping=TextWrapping.Wrap });
-        Label(node.Name,true);
+        Label(Ui.Display(node.Name),true);
         Section("Transform");
         var bounds=View.BoundsOf(node.Walk());
-        if (!bounds.IsEmpty) Label($"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед.");
+        if (!bounds.IsEmpty) Label((Ui.English?$"XYZ dimensions · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} units":$"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед."));
         Label($"GameObject #{node.Id}\nPosition   {node.Position:G4}\nRotation   {node.Rotation:G4}\nScale   {node.Scale:G4}");
         if (node.Geometry is Geometry g)
         {
             Section("Mesh Filter"); Link(g.Name,1);
-            Label($"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Sum(p=>p.Length)/3:N0} треуг. · {g.Parts.Length} подмешей");
+            Label((Ui.English?$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} vertices  ·  {g.Parts.Sum(p=>p.Length)/3:N0} tris · {g.Parts.Length} submeshes":$"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Sum(p=>p.Length)/3:N0} треуг. · {g.Parts.Length} подмешей"));
         }
         if (node.Light is SceneLight light)
         {
             Section($"Light · {light.Kind}");
-            Label(light.Enabled && node.ActiveInHierarchy ? "Включён" : "Выключен");
-            Label($"RGB {light.Color:G3}\nИнтенсивность {light.Intensity:G4}");
-            if(light.Kind!=LightKind.Directional) Label($"Радиус {light.Range:G4}");
-            if(light.Kind==LightKind.Spot) Label($"Конус {light.InnerAngle:G4}° – {light.Angle:G4}°");
+            Label(light.Enabled && node.ActiveInHierarchy ? (Ui.English?"Enabled":"Включён") : (Ui.English?"Disabled":"Выключен"));
+            Label((Ui.English?$"RGB {light.Color:G3}\nIntensity {light.Intensity:G4}":$"RGB {light.Color:G3}\nИнтенсивность {light.Intensity:G4}"));
+            if(light.Kind!=LightKind.Directional) Label((Ui.English?$"Range {light.Range:G4}":$"Радиус {light.Range:G4}"));
+            if(light.Kind==LightKind.Spot) Label((Ui.English?$"Cone {light.InnerAngle:G4}° – {light.Angle:G4}°":$"Конус {light.InnerAngle:G4}° – {light.Angle:G4}°"));
         }
         if (node.Components.Contains(137))
-            Label($"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}");
+            Label((Ui.English?$"Skinned mesh · bones {node.Bones.Length} · rig bones {node.Skeleton.Length}":$"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}"));
         if (node.Components.Contains(82))
         {
             Section("AudioSource");
-            Label(node.Audio?.Name??"Нет назначенного клипа");
+            Label(node.Audio?.Name??(Ui.English?"No clip assigned":"Нет назначенного клипа"));
             if (node.Audio is Clip clip)
             {
-                var play=new Button { Content="Прослушать" };
+                var play=new Button { Content=(Ui.English?"Play":"Прослушать") };
                 play.Click+=(_,_)=>Play(clip);
                 group.Children.Add(play);
-                var stop=new Button { Content="Стоп" };
+                var stop=new Button { Content=(Ui.English?"Stop":"Стоп") };
                 stop.Click+=(_,_)=>player.Stop();
                 group.Children.Add(stop);
             }
@@ -389,7 +407,7 @@ public partial class MainWindow : Window
                 Link(map.Slot+" · "+map.Name,3,map);
                 Label($"{map.Width} × {map.Height}  ·  Unity #{map.Format}\nScale {map.Scale}  Offset {map.Offset}");
             }
-            group.Children.Add(new Expander { Header="Параметры материала", Foreground=(Brush)Resources["Secondary"],
+            group.Children.Add(new Expander { Header=(Ui.English?"Material properties":"Параметры материала"), Foreground=(Brush)Resources["Secondary"],
                 Content=new TextBlock {Text=string.Join("\n",m.Settings),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Resources["Secondary"]} });
         }
     }
@@ -398,11 +416,11 @@ public partial class MainWindow : Window
     {
             using var stream=File.OpenRead(clip.Path);
             stream.Position=clip.Offset;
-            if (clip.Size<=0 || clip.Size>268435456) throw new InvalidDataException("Некорректный размер клипа.");
+            if (clip.Size<=0 || clip.Size>268435456) throw new InvalidDataException((Ui.English?"Invalid clip size.":"Некорректный размер клипа."));
             var bytes=new byte[clip.Size];
             stream.ReadExactly(bytes);
             var sample=Fmod5Sharp.FsbLoader.LoadFsbFromByteArray(bytes).Samples.First();
-            if (!sample.RebuildAsStandardFileFormat(out var audio,out var extension)) throw new InvalidDataException("Недоступный кодек.");
+            if (!sample.RebuildAsStandardFileFormat(out var audio,out var extension)) throw new InvalidDataException((Ui.English?"Codec unavailable.":"Недоступный кодек."));
             return (audio,extension);
     }
 
@@ -442,7 +460,7 @@ public partial class MainWindow : Window
 
     void RefreshVisibility()
     {
-        VisibilityButton.Content=selected!=null && View.IsHidden(selected)?"Показать":"Скрыть";
+        VisibilityButton.Content=selected!=null && View.IsHidden(selected)?(Ui.English?"Show":"Показать"):(Ui.English?"Hide":"Скрыть");
         foreach(var (node,item) in rows)
             item.Foreground=(Brush)Resources[View.IsHidden(node)?"Secondary":"Ink"];
     }
@@ -559,7 +577,7 @@ public partial class MainWindow : Window
         if (fly)
         {
             speed=Math.Clamp(speed*Math.Exp(e.Delta*.0015),.05,500);
-            Navigation.Content=$"Полёт · {speed:G3} м/с";
+            Navigation.Content=(Ui.English?$"Fly · {speed:G3} m/s":$"Полёт · {speed:G3} м/с");
             return;
         }
         distance=Math.Clamp(distance*Math.Exp(-e.Delta*.0013),.03,20000);

@@ -21,6 +21,8 @@ internal partial class SettingsWindow : UserControl
 
     void Populate(Preferences settings)
     {
+        UiLanguage.SelectedIndex=settings.English?1:0;
+        NameHints.IsChecked=settings.NameHints;
         Theme.SelectedIndex = settings.LightTheme ? 1 : 0;
         Cull.IsChecked = settings.CullBackFaces;
         Folder.Text = settings.ExportRoot;
@@ -36,7 +38,7 @@ internal partial class SettingsWindow : UserControl
 
     void BrowseFolder(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Папка экспорта" };
+        var dialog = new OpenFolderDialog { Title = (Ui.English?"Export folder":"Папка экспорта") };
         if (Directory.Exists(Folder.Text)) dialog.InitialDirectory = Folder.Text;
         if (dialog.ShowDialog(Window.GetWindow(this)) == true) Folder.Text = dialog.FolderName;
     }
@@ -52,6 +54,8 @@ internal partial class SettingsWindow : UserControl
         try
         {
             var result = new Preferences {
+                English=UiLanguage.SelectedIndex==1,
+                NameHints=NameHints.IsChecked==true,
                 LightTheme = Theme.SelectedIndex == 1,
                 CullBackFaces = Cull.IsChecked == true,
                 ExportRoot = Folder.Text.Trim(),
@@ -59,10 +63,10 @@ internal partial class SettingsWindow : UserControl
                 FieldOfView = Fov.Value
             };
             if (!Path.IsPathFullyQualified(result.Output) || File.Exists(result.Output))
-                throw new IOException("Укажите полный путь к папке экспорта.");
+                throw new IOException((Ui.English?"Enter an absolute export folder path.":"Укажите полный путь к папке экспорта."));
             if (result.BlenderPath.Length > 0 && (!File.Exists(result.BlenderPath) ||
                 !Path.GetFileName(result.BlenderPath).Equals("blender.exe", StringComparison.OrdinalIgnoreCase)))
-                throw new IOException("Выберите существующий blender.exe.");
+                throw new IOException((Ui.English?"Select an existing blender.exe.":"Выберите существующий blender.exe."));
             if (result.ExportRoot.Length > 0) Directory.CreateDirectory(result.Output);
             result.Save();
             Result = result;

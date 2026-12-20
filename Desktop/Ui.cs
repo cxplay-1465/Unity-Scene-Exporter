@@ -1,0 +1,148 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using System.Windows;
+
+namespace UnitySceneExporter;
+
+internal static class Ui
+{
+    internal static bool English, Hints;
+    internal static void Apply(ResourceDictionary resources,Preferences prefs)
+    {
+        English=prefs.English;
+        Hints=prefs.NameHints;
+        resources["UI0"]=English?"All types":"Все типы";
+        resources["UI1"]=English?"Small tiles":"Мелкие плитки";
+        resources["UI2"]=English?"Medium tiles":"Средние плитки";
+        resources["UI3"]=English?"Large tiles":"Крупные плитки";
+        resources["UI4"]=English?"Open _Data":"Открыть _Data";
+        resources["UI5"]=English?"Settings · Ctrl+,":"Настройки · Ctrl+,";
+        resources["UI6"]=English?"Settings":"Настройки";
+        resources["UI7"]=English?"Game assets":"Ресурсы игры";
+        resources["UI8"]=English?"Search by name or file":"Поиск по имени или файлу";
+        resources["UI9"]=English?"Play":"Воспроизвести";
+        resources["UI10"]=English?"Open a *_Data folder or resume your last scene.":"Откройте каталог *_Data или продолжите с последней сцены.";
+        resources["UI11"]=English?"Open game    Ctrl+O":"Открыть игру    Ctrl+O";
+        resources["UI12"]=English?"Recent games":"Недавние игры";
+        resources["UI13"]=English?"Export":"Экспорт";
+        resources["UI14"]=English?"Find in scene":"Найти в сцене";
+        resources["UI15"]=English?"★ Favorites":"★ Избранное";
+        resources["UI16"]=English?"Textures":"Текстуры";
+        resources["UI17"]=English?"Lights":"Свет";
+        resources["UI18"]=English?"+ Mesh":"+ Меш";
+        resources["UI19"]=English?"+ Branch":"+ Ветка";
+        resources["UI20"]=English?"Export folder…":"Папка экспорта…";
+        resources["UI21"]=English?"Queue":"Очередь";
+        resources["UI22"]=English?"Export queue":"Экспортировать очередь";
+        resources["UI23"]=English?"Remove selected":"Убрать выбранное";
+        resources["UI24"]=English?"Open folder":"Открыть папку";
+        resources["UI25"]=English?"← Tiles   Esc":"← Плитки   Esc";
+        resources["UI26"]=English?"Hide panels · Tab / Esc. Full screen · F11":"Скрыть панели · Tab / Esc. Полный экран · F11";
+        resources["UI27"]=English?"Frame all":"Вся сцена";
+        resources["UI28"]=English?"Fly":"Полёт";
+        resources["UI29"]=English?"Switch between fly and orbit":"Переключить полёт и орбиту";
+        resources["UI30"]=English?"Active only":"Только активные";
+        resources["UI31"]=English?"Hide inactive GameObjects and their children":"Скрыть неактивные GameObject и их потомков в сцене";
+        resources["UI32"]=English?"Additive":"Добавлять";
+        resources["UI33"]=English?"Keep open scenes in world coordinates":"Оставлять уже открытые сцены в мировых координатах";
+        resources["UI34"]=English?"Bookmarks":"Закладки";
+        resources["UI35"]=English?"Bookmark name (optional)":"Название закладки (необязательно)";
+        resources["UI36"]=English?"+ Camera":"+ Камера";
+        resources["UI37"]=English?"+ Object":"+ Объект";
+        resources["UI38"]=English?"Go to":"Перейти";
+        resources["UI39"]=English?"Delete":"Удалить";
+        resources["UI40"]=English?"Largest first":"Сначала крупные";
+        resources["UI41"]=English?"+ Queue selected meshes":"+ Выбранные меши в очередь";
+        resources["UI42"]=English?"Ctrl or Shift to select multiple items":"Ctrl или Shift для множественного выбора";
+        resources["UI43"]=English?"★  Favorites":"★  Избранное";
+        resources["UI44"]=English?"Search by name or AudioSource":"Поиск по имени или AudioSource";
+        resources["UI45"]=English?"Go to instance":"Перейти к экземпляру";
+        resources["UI46"]=English?"Hide":"Скрыть";
+        resources["UI47"]=English?"H · hide or show branch":"H · скрыть или показать ветку";
+        resources["UI48"]=English?"Isolate":"Изоляция";
+        resources["UI49"]=English?"All":"Все";
+        resources["UI50"]=English?"Frame   ·   F":"В фокус   ·   F";
+        resources["UI51"]=English?"Rig · scene pose":"Риг · поза сцены";
+        resources["UI52"]=English?"Build armatures for supported meshes":"Создать арматуру для каждого поддерживаемого меша";
+        resources["UI53"]=English?"Export…":"Экспорт…";
+        resources["UI54"]=English?"Exposure":"Экспозиция";
+        resources["UI55"]=English?"RMB look   ·   WASD fly   ·   Q/E height   ·   Shift boost   ·   Wheel speed":"ПКМ  обзор   ·   WASD  полёт   ·   Q/E  высота   ·   Shift  быстрее   ·   Колесо  скорость";
+        resources["UI56"]=English?"Preview   ↵":"Просмотр   ↵";
+        resources["UI57"]=English?"Dark":"Тёмная";
+        resources["UI58"]=English?"Light":"Светлая";
+        resources["UI59"]=English?"Interface and viewport":"Интерфейс и просмотр";
+        resources["UI60"]=English?"Interface language":"Язык интерфейса";
+        resources["UI61"]=English?"Russian hints for object and asset names":"Подсказки на русском для имён объектов и ресурсов";
+        resources["UI62"]=English?"Theme":"Тема";
+        resources["UI63"]=English?"Backface culling":"Скрывать обратные стороны граней (Backface Culling)";
+        resources["UI64"]=English?"Disable for two-sided materials, foliage and thin walls.":"Отключите для двусторонних материалов, листвы и тонких стен.";
+        resources["UI65"]=English?"Field of view":"Угол обзора";
+        resources["UI66"]=English?"Export folder":"Папка экспорта";
+        resources["UI67"]=English?"Browse…":"Выбрать…";
+        resources["UI68"]=English?"Leave blank to use Exported beside the application. Game and Meshes folders are created inside.":"Пустое поле — Exported рядом с программой. Внутри создаются папки игры и Meshes.";
+        resources["UI69"]=English?"Leave blank to detect Blender automatically.":"Пустое поле — автоматический поиск Blender.";
+        resources["UI70"]=English?"Reset":"Сбросить";
+        resources["UI71"]=English?"Save":"Сохранить";
+        resources["UI72"]=English?"Cancel":"Отмена";
+    }
+
+    static readonly Lazy<Dictionary<string,string>> words=new(()=>ReadWords(Path.Combine(AppContext.BaseDirectory,"names.ru.txt")));
+    internal static Dictionary<string,string> ReadWords(string file)
+    {
+        var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach(var line in File.ReadLines(file))
+            {
+                if(line.StartsWith('#')) continue;
+                int split=line.IndexOf('=');
+                if(split<=0) continue;
+                var key=line[..split].Trim();
+                var value=line[(split+1)..].Trim();
+                if(key.Length>0 && value.Length>0) result[key]=value;
+            }
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
+        return result;
+    }
+    static readonly Regex token=new(@"[A-Z]+(?![a-z])|[A-Z]?[a-z]+",RegexOptions.Compiled);
+    // Only the UI thread requests hints. Avoid tokenizing the same names on every keystroke.
+    static readonly Dictionary<string,(string Display,string Words)> cache=new(StringComparer.Ordinal);
+    internal static void ClearHints()=>cache.Clear();
+    internal static string Hint(string name)
+    {
+        if(!Hints) return "";
+        if(cache.TryGetValue(name,out var cached)) return cached.Display;
+        if(cache.Count>=100000) cache.Clear();
+        var matches=token.Matches(name);
+        var parts=new List<string>();
+        var singles=new List<string>();
+        bool consumed=false;
+        for(int i=0;i<matches.Count;i++)
+        {
+            string key=matches[i].Value;
+            words.Value.TryGetValue(key,out var translation);
+            if(translation!=null) singles.Add(translation);
+            if(consumed) { consumed=false; continue; }
+            if(i+1<matches.Count && words.Value.TryGetValue(key+" "+matches[i+1].Value,out var phrase))
+            {
+                parts.Add(phrase);
+                consumed=true;
+            }
+            else if(translation!=null) parts.Add(translation);
+        }
+        var result=string.Join(" ",parts);
+        cache[name]=(result,string.Join(" ",singles));
+        return result;
+    }
+    internal static string Display(string name)
+    {
+        string hint=Hint(name);
+        return hint==""?name:name+"  ·  "+hint;
+    }
+    internal static bool MatchName(string name,string query)=>
+        name.Contains(query,StringComparison.OrdinalIgnoreCase) ||
+        (Hints && (Hint(name).Contains(query,StringComparison.OrdinalIgnoreCase) || cache[name].Words.Contains(query,StringComparison.OrdinalIgnoreCase)));
+}

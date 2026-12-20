@@ -4,39 +4,44 @@
  MaxWidth="620" FontSize="14"
  Background="{DynamicResource PanelColor}" Foreground="{DynamicResource Ink}">
  <StackPanel Margin="24">
-  <TextBlock Text="Интерфейс и просмотр" FontWeight="SemiBold" FontSize="18"/>
+  <TextBlock Text="{DynamicResource UI59}" FontWeight="SemiBold" FontSize="18"/>
+  <DockPanel Margin="0,14,0,10">
+   <TextBlock Text="{DynamicResource UI60}" Width="160"/>
+   <ComboBox x:Name="UiLanguage" Padding="7"><ComboBoxItem>Русский</ComboBoxItem><ComboBoxItem>English</ComboBoxItem></ComboBox>
+  </DockPanel>
+  <CheckBox x:Name="NameHints" Foreground="{DynamicResource Ink}" Content="{DynamicResource UI61}"/>
   <DockPanel Margin="0,14,0,14">
-   <TextBlock Text="Тема" VerticalAlignment="Center" Width="160"/>
+   <TextBlock Text="{DynamicResource UI62}" VerticalAlignment="Center" Width="160"/>
    <ComboBox x:Name="Theme" Padding="7" SelectionChanged="PreviewTheme">
-    <ComboBoxItem>Тёмная</ComboBoxItem>
-    <ComboBoxItem>Светлая</ComboBoxItem>
+    <ComboBoxItem Content="{DynamicResource UI57}"/>
+    <ComboBoxItem Content="{DynamicResource UI58}"/>
    </ComboBox>
   </DockPanel>
-  <CheckBox x:Name="Cull" Content="Скрывать обратные стороны граней (Backface Culling)" Foreground="{DynamicResource Ink}"/>
-  <TextBlock Margin="19,5,0,14" FontSize="12" Foreground="{DynamicResource Secondary}" Text="Отключите для двусторонних материалов, листвы и тонких стен."/>
+  <CheckBox x:Name="Cull" Content="{DynamicResource UI63}" Foreground="{DynamicResource Ink}"/>
+  <TextBlock Margin="19,5,0,14" FontSize="12" Foreground="{DynamicResource Secondary}" Text="{DynamicResource UI64}"/>
   <DockPanel>
-   <TextBlock Text="Угол обзора" Width="160"/>
+   <TextBlock Text="{DynamicResource UI65}" Width="160"/>
    <TextBlock DockPanel.Dock="Right" Width="48" TextAlignment="Right" Text="{Binding ElementName=Fov,Path=Value,StringFormat={}{0:0}°}"/>
    <Slider x:Name="Fov" Minimum="35" Maximum="110" IsSnapToTickEnabled="True"/>
   </DockPanel>
-  <TextBlock Text="Экспорт" FontSize="18" FontWeight="SemiBold" Margin="0,22,0,12"/>
-  <TextBlock Text="Папка экспорта"/>
+  <TextBlock Text="{DynamicResource UI13}" FontSize="18" FontWeight="SemiBold" Margin="0,22,0,12"/>
+  <TextBlock Text="{DynamicResource UI66}"/>
   <DockPanel Margin="0,5,0,4">
-   <Button DockPanel.Dock="Right" Content="Выбрать…" Click="BrowseFolder" Padding="12,5" Margin="8,0,0,0"/>
+   <Button DockPanel.Dock="Right" Content="{DynamicResource UI67}" Click="BrowseFolder" Padding="12,5" Margin="8,0,0,0"/>
    <TextBox x:Name="Folder" Padding="6" VerticalContentAlignment="Center"/>
   </DockPanel>
-  <TextBlock FontSize="12" Foreground="{DynamicResource Secondary}" Text="Пустое поле — Exported рядом с программой. Внутри создаются папки игры и Meshes." TextWrapping="Wrap"/>
+  <TextBlock FontSize="12" Foreground="{DynamicResource Secondary}" Text="{DynamicResource UI68}" TextWrapping="Wrap"/>
   <TextBlock Text="Blender · blender.exe" Margin="0,14,0,0"/>
   <DockPanel Margin="0,5,0,4">
-   <Button DockPanel.Dock="Right" Content="Выбрать…" Click="BrowseBlender" Padding="12,5" Margin="8,0,0,0"/>
+   <Button DockPanel.Dock="Right" Content="{DynamicResource UI67}" Click="BrowseBlender" Padding="12,5" Margin="8,0,0,0"/>
    <TextBox x:Name="Blender" VerticalContentAlignment="Center" Padding="6"/>
   </DockPanel>
-  <TextBlock FontSize="12" Foreground="{DynamicResource Secondary}" Text="Пустое поле — автоматический поиск Blender."/>
+  <TextBlock FontSize="12" Foreground="{DynamicResource Secondary}" Text="{DynamicResource UI69}"/>
   <TextBlock x:Name="Error" Foreground="#DD5544" TextWrapping="Wrap" Margin="0,8"/>
   <DockPanel LastChildFill="False">
-   <Button Content="Сбросить" Click="Reset" Padding="12,7"/>
-   <Button DockPanel.Dock="Right" Content="Сохранить"  Padding="16,7" Click="Save"/>
-   <Button DockPanel.Dock="Right" Content="Отмена" Click="Cancel" Margin="0,0,8,0" Padding="12,7"/>
+   <Button Content="{DynamicResource UI70}" Click="Reset" Padding="12,7"/>
+   <Button DockPanel.Dock="Right" Content="{DynamicResource UI71}"  Padding="16,7" Click="Save"/>
+   <Button DockPanel.Dock="Right" Content="{DynamicResource UI72}" Click="Cancel" Margin="0,0,8,0" Padding="12,7"/>
   </DockPanel>
  </StackPanel>
 </UserControl>

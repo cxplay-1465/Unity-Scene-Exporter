@@ -8,6 +8,8 @@ namespace UnitySceneExporter;
 
 internal sealed record Preferences
 {
+    public bool English { get; init; }
+    public bool NameHints { get; init; }
     public bool LightTheme { get; init; }
     public bool CullBackFaces { get; init; }
     public string ExportRoot { get; init; } = "";

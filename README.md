@@ -1,8 +1,14 @@
 # Unity Scene Exporter
 
-A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, browse a scene, and export a mesh or hierarchy to FBX and Blender. The viewer reads serialized files directly and runs independently of the Unity Editor. The interface is in Russian.
+A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, browse a scene, and export a mesh or hierarchy to FBX and Blender. The viewer reads serialized files directly and runs independently of the Unity Editor. The interface supports English and Russian. Switch languages in Settings (Ctrl+,).
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
+
+## 1.4.0 preview 5
+
+Settings → Interface language switches between Russian and English. Optional Russian name hints support searching the hierarchy, Assets and Global. Names on disk, in exports and on the clipboard are unchanged.
+
+В настройках (Ctrl+,) можно выбрать язык и отдельно включить русские подсказки. В файле `names.ru.txt` рядом с программой можно добавить слово или пару слов в формате `door frame=дверная коробка`. Используйте UTF-8. После правок перезапустите программу. Для `SM_DoorFrame_01` работают запросы «дверь», «дверная коробка» и исходное имя.
 
 ## 1.3.0 night 2
 
