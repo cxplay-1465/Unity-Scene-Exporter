@@ -45,7 +45,7 @@ internal sealed record Preferences
         finally { File.Delete(temp); }
     }
 
-    public void ApplyTheme(Window window)
+    public void ApplyTheme(FrameworkElement window)
     {
         void Set(string key, string dark, string light)
         {

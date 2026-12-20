@@ -4,6 +4,12 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 [Русская инструкция](#русская-инструкция) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
 
+## 1.3.0 night 1
+
+Home remembers recent games and levels. Scene and Assets share the loaded scene. Use Ctrl+F to search, Tab to hide panels, F11 for fullscreen and Ctrl+, for settings. Select meshes with Ctrl or Shift in Assets to queue multiple exports. The Export page snapshots format, rig, texture, lighting and output settings when adding jobs. Ctrl+E exports the selected mesh immediately, Ctrl+Shift+E exports its branch. Jobs are held in memory until the app closes. Recent paths, favorites and window sizes are stored locally in `%LOCALAPPDATA%\UnitySceneExporter\library.json`.
+
+**Управление.** Home открывает недавние игры на последнем уровне. Scene и Assets используют общую сцену. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полный экран. В Assets выделите меши через Ctrl или Shift и добавьте их в очередь. Формат, риг, текстуры, освещение и папка фиксируются при добавлении. Ctrl+E сразу экспортирует меш, Ctrl+Shift+E — ветку. Очередь хранится до закрытия приложения.
+
 ## 1.2.0 night 2
 
 Open **⚙** or press **Ctrl+,** to change the theme, horizontal field of view, backface culling, export root and Blender executable. Settings are stored in `%LOCALAPPDATA%\UnitySceneExporter\settings.json`. Backface culling applies to rendering and picking. Leave it off for two-sided surfaces.

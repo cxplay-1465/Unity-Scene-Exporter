@@ -31,7 +31,7 @@ internal static class Exporter
         return value.Length==0?"Object":value;
     }
 
-    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false)
+    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true)
     {
         Directory.CreateDirectory(directory);
         string name=Safe(root.Name);
@@ -42,7 +42,7 @@ internal static class Exporter
         var textures=new Dictionary<(string,long),string>();
         string Texture(Map? map)
         {
-            if (map==null) return "";
+            if (!maps || map==null) return "";
             var key=(map.Path,map.Start);
             if (textures.TryGetValue(key,out var path)) return path;
             path=Path.Combine(temp.FullName,Safe(map.Name)+"_"+textures.Count+".png");
@@ -92,7 +92,7 @@ internal static class Exporter
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
                 : null;
-            nodes.Add(new {name=n.Name,parent,bones,weights,light=n.Light,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
+            nodes.Add(new {name=n.Name,parent,bones,weights,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],normals=Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
@@ -102,7 +102,7 @@ internal static class Exporter
             Add(root,-1);
             string json=Path.Combine(temp.FullName,"scene.json");
             using (var stream=File.Create(json))
-                JsonSerializer.Serialize(stream,new {nodes},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
+                JsonSerializer.Serialize(stream,new {nodes,format},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
             var start=new ProcessStartInfo(blender) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
             foreach (var arg in new[]{"--background","--factory-startup","--python-exit-code","1","--python",Path.Combine(AppContext.BaseDirectory,"export.py"),"--",json,output})
                 start.ArgumentList.Add(arg);
@@ -110,18 +110,10 @@ internal static class Exporter
             var stdout=process.StandardOutput.ReadToEndAsync();
             var stderr=process.StandardError.ReadToEndAsync();
             process.WaitForExit();
-            if (process.ExitCode!=0 || !File.Exists(output+".fbx") || !File.Exists(output+".blend"))
+            if (process.ExitCode!=0 || (format!=2 && !File.Exists(output+".fbx")) || (format!=1 && !File.Exists(output+".blend")))
                 throw new IOException("Blender: "+stderr.Result+stdout.Result);
-            return output+".fbx + .blend";
+            return output+(format==1?".fbx":format==2?".blend":".fbx + .blend");
         }
         finally { temp.Delete(true); }
     }
 }
-
-
-
-
-
-
-
-

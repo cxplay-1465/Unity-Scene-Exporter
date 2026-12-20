@@ -1,0 +1,312 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
+
+namespace UnitySceneExporter;
+
+public partial class MainWindow
+{
+    string page="Home";
+    record RecentGame(string Path,string Level,string Title,string Version,int Count);
+    List<RecentGame> history=[];
+    HashSet<string> stars=[];
+    static string Library=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"UnitySceneExporter","library.json");
+    record LibraryData(List<RecentGame> Games,HashSet<string> Stars,double Left,double Right,double W=1400,double H=860,bool Maximized=false);
+    void SaveLibrary()
+    {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(Library)!);
+            File.WriteAllText(Library,JsonSerializer.Serialize(new LibraryData(history,stars,Sidebar.Width,Inspector.Width,Width,Height,(fullscreen?oldState:WindowState)==WindowState.Maximized)));
+        } catch(Exception ex) { Status.Text=ex.Message; }
+    }
+    void Remember(Level level)
+    {
+        history.RemoveAll(x=>x.Path==folder);
+        history.Insert(0,new(folder,level.File,level.ToString(),scene!.Version,Scenes.Items.Count));
+        history=history.Take(12).ToList();
+        SaveLibrary();
+    }
+    void SetupWorkspace()
+    {
+        try {
+            if(File.Exists(Library) && JsonSerializer.Deserialize<LibraryData>(File.ReadAllText(Library)) is { Games:not null, Stars:not null } d)
+            {
+                Width=Math.Max(MinWidth,Math.Min(SystemParameters.WorkArea.Width,d.W));
+                Height=Math.Max(MinHeight,Math.Min(SystemParameters.WorkArea.Height,d.H));
+                if(d.Maximized) WindowState=WindowState.Maximized;
+                history=d.Games;
+                stars=d.Stars;
+                Sidebar.Width=Math.Clamp(d.Left,190,420);
+                Inspector.Width=Math.Clamp(d.Right,240,600);
+            }
+        } catch(Exception ex) { Status.Text=ex.Message; }
+        Closing+=(_,e)=>{ if(busy) { e.Cancel=true; Status.Text="Дождитесь завершения экспорта."; } else SaveLibrary(); };
+        PreviewKeyDown+=(_,e)=>{ if(!e.Handled && Shortcut(e.Key)) e.Handled=true; };
+        Tree.PreviewMouseRightButtonDown+=(_,e)=>{
+            var obj=e.OriginalSource as DependencyObject;
+            while(obj is Visual && obj is not TreeViewItem) obj=VisualTreeHelper.GetParent(obj);
+            if(obj is TreeViewItem item) item.IsSelected=true;
+        };
+        Tree.ContextMenu=new ContextMenu();
+        void Item(string title,Action<Node> action)
+        {
+            var item=new MenuItem {Header=title};
+            item.Click+=(_,_)=>{ if(selected!=null) action(selected); };
+            Tree.ContextMenu.Items.Add(item);
+        }
+        Item("В фокус     F",n=>Frame(n.Walk()));
+        Item("Изолировать     /",View.Isolate);
+        Item("Скрыть     H",View.Hide);
+        Item("Показать всё     Alt+H",_=>View.Restore());
+        Item("Родитель",n=>{if(parents.TryGetValue(n,out var p)) RevealNode(p);});
+        Item("Первый дочерний объект",n=>{if(n.Children.Count>0) RevealNode(n.Children[0]);});
+        Item("Найти меш в Assets",n=>FindAsset(n,1,null));
+        Item("Копировать имя",n=>Copy(n.Name));
+        Item("Копировать путь",n=>Copy(NodePath(n)));
+        Item("Копировать Transform",n=>Copy($"{n.Position} {n.Rotation} {n.Scale}"));
+        Item("В очередь · ветка",n=>AddJob(n,true));
+        Item("Экспорт…",_=>Go("Export"));
+        Go("Home");
+    }
+    static void Copy(string value)
+    {
+        try { Clipboard.SetText(value); } catch(System.Runtime.InteropServices.COMException) {}
+    }
+    string NodePath(Node n)
+    {
+        var path=n.Name;
+        while(parents.TryGetValue(n,out var p)) { path=p.Name+"/"+path; n=p; }
+        return path;
+    }
+    bool compact,fullscreen;
+    WindowState oldState;
+    bool Shortcut(Key key)
+    {
+        var mods=Keyboard.Modifiers;
+        if(key==Key.F11)
+        {
+            if(!fullscreen) oldState=WindowState;
+            WindowState=WindowState.Normal;
+            fullscreen=!fullscreen;
+            WindowStyle=fullscreen?WindowStyle.None:WindowStyle.SingleBorderWindow;
+            WindowState=fullscreen?WindowState.Maximized:oldState;
+            return true;
+        }
+        if(key==Key.O && mods==ModifierKeys.Control && Browse.IsEnabled) { Choose(this,new()); return true; }
+        if(!Workspace.IsVisible || (!compact && Keyboard.FocusedElement is TextBox)) return false;
+        if(key==Key.Tab || (key==Key.Escape && compact)) { Compact(!compact); return true; }
+        if(key==Key.F && mods==ModifierKeys.Control) { Search.Focus(); Search.SelectAll(); return true; }
+        if(selected==null) return false;
+        if(key==Key.C && mods==ModifierKeys.Control) { Copy(selected.Name); return true; }
+        if(key==Key.E && mods.HasFlag(ModifierKeys.Control) && !busy)
+        {
+            if(AddJob(selected,mods.HasFlag(ModifierKeys.Shift))) { Go("Export"); RunQueue(Queue.Items[Queue.Items.Count-1],new()); }
+            return true;
+        }
+        if(page=="Scene" && Tree.IsKeyboardFocusWithin)
+        {
+            if(key==Key.H) { if(mods==ModifierKeys.Alt) View.Restore(); else View.Hide(selected); return true; }
+            if(key is Key.Divide or Key.OemQuestion) { View.Isolate(selected); return true; }
+        }
+        return false;
+    }
+    void ExpandView(object sender,RoutedEventArgs e)=>Compact(true);
+    void QueueAssets(object sender,RoutedEventArgs e)
+    {
+        foreach(AssetRow row in Assets.SelectedItems) AddJob(row.Owner,false);
+    }
+    void Compact(bool value)
+    {
+        compact=value;
+        foreach(var el in new UIElement[]{TopBar,Sidebar,Inspector,LeftGrip,RightGrip,Toolbar,Footer,Status})
+            el.Visibility=value?Visibility.Collapsed:Visibility.Visible;
+        if(value && Host.IsVisible) View.Focus();
+    }
+    void ResizeLeft(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+        =>Sidebar.Width=Math.Clamp(Sidebar.ActualWidth+e.HorizontalChange,190,Math.Clamp(ActualWidth-Inspector.ActualWidth-300,190,460));
+    void Navigate(object sender,RoutedEventArgs e)=>Go((string)((Button)sender).Content);
+    void ShowExport(object sender,RoutedEventArgs e)=>Go("Export");
+    (double yaw,double pitch,double distance,Point3D center,bool fly,double speed,string nav,string hint) saved;
+    void Go(string target)
+    {
+        if(target=="Assets" && (!Scenes.IsEnabled || scene==null)) { Status.Text="Сначала откройте сцену."; return; }
+        if(compact) Compact(false);
+        if(page=="Assets" && target!="Assets")
+        {
+            player.Stop();
+            View.PreviewNode=null;
+            (yaw,pitch,distance,center,fly,speed,Navigation.Content,Hint.Text)=saved;
+            UpdateCamera();
+            MapPreview.Source=null;
+            MapPreview.Visibility=Visibility.Collapsed;
+            Host.Visibility=Visibility.Visible;
+        }
+        bool assets=target=="Assets";
+        if(assets && page!="Assets")
+        {
+            saved=(yaw,pitch,distance,center,fly,speed,(string)Navigation.Content,Hint.Text);
+            if(fly) ToggleNavigation(this,new());
+            Star.IsEnabled=FindOwner.IsEnabled=false;
+        }
+        page=target;
+        Visibility Show(bool v)=>v?Visibility.Visible:Visibility.Collapsed;
+        HomePage.Visibility=Show(page=="Home");
+        Workspace.Visibility=Show(assets || page=="Scene");
+        ExportPage.Visibility=Show(page=="Export");
+        SettingsPage.Visibility=Show(page=="Settings");
+        foreach(Button b in Tabs.Children)
+        {
+            if((string)b.Content==page) { b.Background=new SolidColorBrush(Color.FromRgb(40,108,199)); b.Foreground=Brushes.White; }
+            else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
+        }
+        WorkspaceTitle.Text=assets?"Ресурсы открытых сцен":"Scene Hierarchy";
+        AssetTools.Visibility=Catalog.Visibility=Stars.Visibility=Star.Visibility=FindOwner.Visibility=Show(assets);
+        if(!assets) Catalog.SelectedIndex=0;
+        else if(Catalog.SelectedIndex==0) Catalog.SelectedIndex=1;
+        if(page=="Home")
+        {
+            Recent.Children.Clear();
+            foreach(var game in history.ToArray())
+            {
+                var panel=new DockPanel();
+                var forget=new Button {Content="×",ToolTip="Убрать из списка"};
+                DockPanel.SetDock(forget,Dock.Right);
+                forget.Click+=(_,_)=>{ history.Remove(game); SaveLibrary(); Go("Home"); };
+                panel.Children.Add(forget);
+                var button=new Button { Content=$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   сцен {game.Count}\n{game.Title}", ToolTip=game.Path,IsEnabled=Scenes.IsEnabled };
+                button.Click+=(_,_)=>Open(game.Path);
+                panel.Children.Add(button);
+                Recent.Children.Add(panel);
+            }
+        }
+        if(page=="Export")
+        {
+            Candidate.Text=selected==null?"Выберите объект в Scene":NodePath(selected);
+            Destination.Text=preferences.Output;
+            BranchButton.IsEnabled=selected!=null;
+            MeshButton.IsEnabled=selected?.Geometry!=null;
+        }
+        View.Invalidate();
+    }
+    string StarKey(AssetRow a)=>$"{folder}|{Catalog.SelectedIndex}|{a.Name}|{NodePath(a.Owner)}";
+    void RefreshAssets(object sender,RoutedEventArgs e)=>Filter(this,null);
+    AssetRow? currentAsset;
+    void Favorite(object sender,RoutedEventArgs e)
+    {
+        if(currentAsset is not AssetRow row) return;
+        var key=StarKey(row);
+        if(!stars.Add(key)) stars.Remove(key);
+        SaveLibrary();
+        if(Stars.IsChecked==true) Filter(this,null);
+        else Star.Content=stars.Contains(key)?"★ Убрать из избранного":"☆ В избранное";
+    }
+    void FindScene(object sender,RoutedEventArgs e)
+    {
+        if(selected is Node n) { RevealNode(n); Frame(n.Walk()); }
+    }
+    void FindAsset(Node n,int index,object? resource)
+    {
+        var match=catalogs[index].FirstOrDefault(a=>index==1?a.Owner.Geometry==n.Geometry:
+            resource is Map m && a.Resource is Map other?m.Path==other.Path && m.Start==other.Start:a.Resource==resource);
+        if(match==null) { Status.Text="Ресурс не найден"; return; }
+        Go("Assets");
+        Stars.IsChecked=false;
+        Catalog.SelectedIndex=index;
+        Search.Clear();
+        Filter(this,null);
+        Assets.SelectedItem=match;
+        Assets.ScrollIntoView(match);
+    }
+    void PreviewAsset(AssetRow? row)
+    {
+        currentAsset=row;
+        View.PreviewNode=row?.Owner;
+        MapPreview.Visibility=Visibility.Collapsed;
+        MapPreview.Source=null;
+        Host.Visibility=Visibility.Visible;
+        View.Invalidate();
+        FindOwner.IsEnabled=Star.IsEnabled=row!=null;
+        if(row==null) return;
+        Inspect(row.Owner);
+        Star.Content=stars.Contains(StarKey(row))?"★ Убрать из избранного":"☆ В избранное";
+        Frame([row.Owner]);
+        try {
+            var image=row.Resource switch { Map map=>map.Decode(true), Surface m=>m.Preview,_=>null };
+            if(image!=null)
+            {
+                MapPreview.Source=image;
+                Host.Visibility=Visibility.Collapsed;
+                MapPreview.Visibility=Visibility.Visible;
+            }
+        } catch(Exception ex) { Status.Text=ex.Message; }
+    }
+    record Job(Node Root,bool Branch,string Target,bool Rig,int Format,bool Maps,bool Lights)
+    {
+        public override string ToString()=>Root.Name+"   ·   "+(Branch?"ветка":"меш")+"   ·   "+new[]{"FBX + BLEND","FBX","BLEND"}[Format]+(Rig?" · риг":"")+(Maps?" · текстуры":"")+(Lights?" · свет":"")+"   ·   "+Target;
+    }
+    void Enqueue(object sender,RoutedEventArgs e)
+    {
+        if(selected!=null) AddJob(selected,sender!=MeshButton);
+    }
+    bool AddJob(Node n,bool branch)
+    {
+        if(!branch && n.Geometry==null) { Status.Text="Выберите меш."; return false; }
+        var job=new Job(n,branch,Path.Combine(preferences.Output,Path.GetFileName(folder),"Meshes"),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true);
+        Queue.Items.Add(job);
+        Status.Text="В очереди "+Queue.Items.Count+" · "+n.Name;
+        return true;
+    }
+    void RemoveJob(object sender,RoutedEventArgs e)
+    {
+        if(Queue.SelectedIndex>=0) Queue.Items.RemoveAt(Queue.SelectedIndex);
+    }
+    string? lastOutput;
+    void Reveal(object sender,RoutedEventArgs e)
+    {
+        try {
+            var dir=(Queue.SelectedItem as Job)?.Target??lastOutput??preferences.Output;
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir){UseShellExecute=true});
+        } catch(Exception ex) { Status.Text=ex.Message; }
+    }
+    async void RunQueue(object sender,RoutedEventArgs e)
+    {
+        if(busy || Queue.Items.Count==0) return;
+        if(!File.Exists(blender))
+        {
+            var dialog=new Microsoft.Win32.OpenFileDialog { Filter="Blender|blender.exe" };
+            if(dialog.ShowDialog()!=true) return;
+            blender=dialog.FileName;
+        }
+        var executable=blender;
+        busy=true;
+        Remove.IsEnabled=Run.IsEnabled=false;
+        Progress.Visibility=Visibility.Visible;
+        ResultLog.Text="";
+        Job[] jobs=sender is Job quick?[quick]:Queue.Items.Cast<Job>().ToArray();
+        int i=0;
+        foreach(var job in jobs)
+        {
+            Status.Text=$"Экспорт {++i}/{jobs.Length} · {job.Root.Name}";
+            try {
+                var result=await Task.Run(()=>Exporter.Save(job.Root,job.Branch,job.Target,executable,job.Rig,job.Format,job.Maps,job.Lights));
+                lastOutput=job.Target;
+                ResultLog.Text+=result+"\n";
+                Queue.Items.Remove(job);
+            } catch(Exception ex) { ResultLog.Text+=job.Root.Name+" · "+ex.Message+"\n"; }
+        }
+        busy=false;
+        Remove.IsEnabled=Run.IsEnabled=true;
+        Actions.IsEnabled=selected!=null;
+        if(Scenes.IsEnabled) Progress.Visibility=Visibility.Collapsed;
+        Status.Text=$"Экспорт завершён · осталось в очереди {Queue.Items.Count}";
+    }
+}

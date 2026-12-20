@@ -74,6 +74,7 @@ internal sealed class SceneView : GLControl
                 vec3 hdr=pow(base.rgb,vec3(2.2))*illumination(normal)*exposure;
                 base.rgb=pow(max(vec3(0),hdr/(1.0+hdr)),vec3(1.0/2.2));
             }
+            if(pick<0) base.rgb=mix(base.rgb,vec3(0.20,0.65,1.0),0.23);
             color=base;
         }
         """;
@@ -89,6 +90,7 @@ internal sealed class SceneView : GLControl
     readonly Dictionary<BitmapSource,int> textures=new();
     readonly Dictionary<Node,Rect3D> bounds=new();
     readonly List<Node> picked=new();
+    internal Node? PreviewNode,Selection;
     readonly HashSet<Node> hidden=new();
     HashSet<Node>? isolated;
     int program,vao,vbo,ebo,white,matrixLocation,pickLocation,lightLocation;
@@ -303,12 +305,13 @@ internal sealed class SceneView : GLControl
         picked.Clear();
         bool Visible(Part part)
         {
-            if(hidden.Contains(part.Owner) || (isolated!=null && !isolated.Contains(part.Owner))) return false;
+            if(PreviewNode!=null ? part.Owner!=PreviewNode : hidden.Contains(part.Owner) || (isolated!=null && !isolated.Contains(part.Owner))) return false;
             var v=part.Center-eye;
             float z=part.Depth=Vector3.Dot(forward,v);
             return z+part.Radius>0 && MathF.Abs(Vector3.Dot(right,v))<=z*tx+part.Radius*sx
                 && MathF.Abs(Vector3.Dot(up,v))<=z*ty+part.Radius*sy;
         }
+        bool highlight=false;
         void Submit(Part part)
         {
             if(CullBackFaces && mirrored!=part.Mirrored)
@@ -321,6 +324,12 @@ internal sealed class SceneView : GLControl
             {
                 picked.Add(part.Owner);
                 GL.Uniform1(pickLocation,picked.Count);
+            }
+            bool selected=PreviewNode==null && part.Owner==Selection;
+            if(!picking && highlight!=selected)
+            {
+                highlight=selected;
+                GL.Uniform1(pickLocation,highlight?-1:0);
             }
             if(!picking && Mode==Shading.Scene)
             {

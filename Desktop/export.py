@@ -181,7 +181,9 @@ bpy.ops.object.delete(use_global=False)
 # Keep a matrix for skipped joint transforms so attachments retain their world space.
 parents = []
 skinned = []
-for node in json.loads(source.read_text(encoding="utf-8-sig"))["nodes"]:
+document = json.loads(source.read_text(encoding="utf-8-sig"))
+fmt = document.get("format", 0)
+for node in document["nodes"]:
     parent, inherited = parents[node["parent"]] if node["parent"] >= 0 else (None, Matrix.Identity(4))
     rotation = node["rotation"]
     unity_rotation = Quaternion(tuple(rotation[channel] for channel in "wxyz"))
@@ -214,24 +216,16 @@ for image in images.values():
     relative = image.filepath[2:]
     image.filepath = str(output.parent / relative)
 
-bpy.ops.export_scene.fbx(
-    filepath=str(output.with_name(output.name + ".fbx")),
-    object_types={"EMPTY", "MESH", "ARMATURE", "LIGHT"},
-    add_leaf_bones=False,
-    bake_anim=False,
-    path_mode="RELATIVE",
-)
-for image in images.values():
-    image.pack()
-    image.filepath = "//" + Path(image.filepath).relative_to(output.parent).as_posix()
-bpy.ops.wm.save_as_mainfile(filepath=str(output.with_name(output.name + ".blend")), relative_remap=False)
-
-
-
-
-
-
-
-
-
-
+if fmt != 2:
+    bpy.ops.export_scene.fbx(
+        filepath=str(output.with_name(output.name + ".fbx")),
+        object_types={"EMPTY", "MESH", "ARMATURE", "LIGHT"},
+        add_leaf_bones=False,
+        bake_anim=False,
+        path_mode="RELATIVE",
+    )
+if fmt != 1:
+    for image in images.values():
+        image.pack()
+        image.filepath = "//" + Path(image.filepath).relative_to(output.parent).as_posix()
+    bpy.ops.wm.save_as_mainfile(filepath=str(output.with_name(output.name + ".blend")), relative_remap=False)

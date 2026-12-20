@@ -6,8 +6,10 @@ using Microsoft.Win32;
 
 namespace UnitySceneExporter;
 
-internal partial class SettingsWindow : Window
+internal partial class SettingsWindow : UserControl
 {
+    internal event Action<Preferences?>? Done;
+    void Cancel(object sender,RoutedEventArgs e)=>Done?.Invoke(null);
     internal Preferences Result { get; private set; }
 
     internal SettingsWindow(Preferences current)
@@ -36,13 +38,13 @@ internal partial class SettingsWindow : Window
     {
         var dialog = new OpenFolderDialog { Title = "Папка экспорта" };
         if (Directory.Exists(Folder.Text)) dialog.InitialDirectory = Folder.Text;
-        if (dialog.ShowDialog(this) == true) Folder.Text = dialog.FolderName;
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) Folder.Text = dialog.FolderName;
     }
 
     void BrowseBlender(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog { Filter = "Blender|blender.exe" };
-        if (dialog.ShowDialog(this) == true) Blender.Text = dialog.FileName;
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) Blender.Text = dialog.FileName;
     }
 
     void Save(object sender, RoutedEventArgs e)
@@ -64,7 +66,7 @@ internal partial class SettingsWindow : Window
             if (result.ExportRoot.Length > 0) Directory.CreateDirectory(result.Output);
             result.Save();
             Result = result;
-            DialogResult = true;
+            Done?.Invoke(result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {

@@ -38,10 +38,15 @@ public partial class MainWindow : Window
 
     void OpenSettings(object? sender, RoutedEventArgs? e)
     {
-        var dialog = new SettingsWindow(preferences) { Owner = this };
-        if (dialog.ShowDialog() != true) return;
-        preferences = dialog.Result;
-        ApplyPreferences();
+        if(page=="Settings") return;
+        var previous=page;
+        var editor=new SettingsWindow(preferences);
+        editor.Done+=value=>{
+            if(value!=null) { preferences=value; ApplyPreferences(); }
+            Go(previous);
+        };
+        SettingsPage.Content=editor;
+        Go("Settings");
     }
     double yaw=.65, pitch=.3, distance=10;
     Point3D center;
@@ -68,7 +73,7 @@ public partial class MainWindow : Window
     {
         double seconds=Math.Min(clock.Elapsed.TotalSeconds,.08);
         clock.Restart();
-        if (!fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
+        if (!Workspace.IsVisible || !Host.IsVisible || !fly || !IsActive || scene==null || Search.IsKeyboardFocusWithin || Scenes.IsDropDownOpen || Catalog.IsDropDownOpen) return;
         int Axis(Key positive,Key negative)=>(Keyboard.IsKeyDown(positive)?1:0)-(Keyboard.IsKeyDown(negative)?1:0);
         var right=Vector3D.CrossProduct(camera.UpDirection,camera.LookDirection);
         right.Normalize();
@@ -85,11 +90,13 @@ public partial class MainWindow : Window
         ApplyPreferences();
         PreviewKeyDown += (_,e)=> { if(e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control) { e.Handled=true; OpenSettings(this,null); } };
         Host.Child=View;
+        SetupWorkspace();
         View.MouseDown+=Down;
         View.MouseMove+=MoveView;
         View.MouseWheel+=Zoom;
         View.MouseUp+=(_,_)=>View.Capture=false;
         View.KeyDown+=(_,e)=>{
+            if(Shortcut(KeyInterop.KeyFromVirtualKey((int)e.KeyCode))) { e.SuppressKeyPress=true; return; }
             if(e.Control && e.KeyCode==Forms.Keys.Oemcomma) { e.SuppressKeyPress=true; OpenSettings(this,null); return; }
             if (selected==null) return;
             if (e.KeyCode==Forms.Keys.F) Frame(selected.Walk());
@@ -101,7 +108,7 @@ public partial class MainWindow : Window
         movement.Start();
         Closed+=(_,_)=> { movement.Stop(); View.Dispose(); };
         SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
-        PreviewKeyDown += (_,e)=> { if (e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
+        PreviewKeyDown += (_,e)=> { if (Workspace.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && !Search.IsKeyboardFocused && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
         Closed += (_,_)=> { player.Close(); try { Directory.Delete(cache,true); } catch (IOException) {} };
         Loaded += (_,_)=> { if (!string.IsNullOrWhiteSpace(path)) Open(Path.GetFullPath(path)); else Status.Text="Откройте папку *_Data и выберите сцену."; };
@@ -110,7 +117,7 @@ public partial class MainWindow : Window
     void Choose(object sender,RoutedEventArgs e)
     {
         var dialog=new OpenFolderDialog { Title="Выберите каталог игры *_Data" };
-        if (dialog.ShowDialog()==true) Open(dialog.FolderName);
+        if (Scenes.IsEnabled && dialog.ShowDialog()==true) Open(dialog.FolderName);
     }
 
     sealed record Level(string File,string? Title)
@@ -145,12 +152,13 @@ public partial class MainWindow : Window
             var names=Directory.EnumerateFiles(path,"level*").Select(Path.GetFileName)
                 .Where(n=>n!=null && int.TryParse(n.AsSpan(5),out _)).OrderBy(n=>int.Parse(n![5..])).ToList();
             if (names.Count==0) throw new InvalidDataException("В папке нет файлов levelN.");
+            Go("Scene");
             Additive.IsChecked=false;
             var titles=SceneNames(path);
             folder=path;
             Game.Text=Path.GetFileName(path);
             Scenes.ItemsSource=names.Select(n=>new Level(n!,titles.ElementAtOrDefault(int.Parse(n![5..])))).ToArray();
-            Scenes.SelectedIndex=0;
+            Scenes.SelectedIndex=Math.Max(0,names.IndexOf(history.FirstOrDefault(h=>h.Path==path)?.Level));
         }
         catch (Exception ex) { Status.Text=ex.Message; }
     }
@@ -158,8 +166,10 @@ public partial class MainWindow : Window
     async void LoadScene(object sender,SelectionChangedEventArgs e)
     {
         if (Scenes.SelectedItem is not Level level) return;
+        Go("Scene");
+        Progress.Visibility=Visibility.Visible;
         bool append=Additive.IsChecked==true && scene!=null;
-        if(append && loaded.Contains(level.File)) return;
+        if(append && loaded.Contains(level.File)) { Progress.Visibility=Visibility.Collapsed; return; }
         Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=false;
         player.Close();
         Actions.IsEnabled=false;
@@ -178,6 +188,7 @@ public partial class MainWindow : Window
                 View.SetScene(null);
             }
             selected=null;
+            View.Selection=null;
             Details.Children.Clear();
             Search.Clear();
             var data=await Task.Run(()=>SceneData.Load(Path.Combine(folder,level.File)));
@@ -190,6 +201,7 @@ public partial class MainWindow : Window
             scene.MeshErrors+=data.MeshErrors;
             if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
             loaded.Add(level.File);
+            Remember(level);
             foreach(var node in container.Walk())
                 foreach(var child in node.Children) parents[child]=node;
             IndexAssets();
@@ -199,11 +211,17 @@ public partial class MainWindow : Window
             Status.Text=$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}";
         }
         catch (Exception ex) { Status.Text=ex.Message; }
-        finally { Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
+        finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
     }
 
-    sealed record AssetRow(string Name,Node Owner)
+    sealed record AssetRow(string Name,Node Owner,object? Resource=null)
     {
+        public ImageSource? Thumb=>Resource switch {
+            Surface m=>m.Preview,
+            Map map=>Owner.Materials.FirstOrDefault(m=>m.Base==map)?.Preview,
+            _=>Owner.Materials.FirstOrDefault()?.Preview };
+        public long Size=>Resource switch { Map map=>map.Size,Clip c=>c.Size,Surface m=>m.Maps.Sum(t=>(long)t.Size),_=>Owner.Geometry?.Vertices.Length??0 };
+        public string Info=>Resource switch { Map m=>$"{m.Width} × {m.Height} · {Size/1024:N0} КБ",Clip _=>$"{Size/1024:N0} КБ", Surface m=>$"Карт {m.Maps.Count}", SceneLight=>Owner.Name,_=>$"{Size:N0} вершин" };
         public override string ToString()=>Name;
     }
     readonly List<AssetRow>[] catalogs=[[],[],[],[],[],[]];
@@ -216,15 +234,15 @@ public partial class MainWindow : Window
         {
             if(node.Geometry is Geometry g && seen.Add(g))
                 catalogs[1].Add(new AssetRow(g.Name,node));
-            if(node.Light is SceneLight lamp) catalogs[5].Add(new AssetRow($"{lamp.Kind} · {node.Name}",node));
+            if(node.Light is SceneLight lamp) catalogs[5].Add(new AssetRow($"{lamp.Kind} · {node.Name}",node,lamp));
             if(node.Audio is Clip clip && seen.Add(clip))
-                catalogs[4].Add(new AssetRow(clip.Name,node));
+                catalogs[4].Add(new AssetRow(clip.Name,node,clip));
             foreach(var surface in node.Materials)
             {
                 if(!seen.Add(surface)) continue;
-                catalogs[2].Add(new AssetRow(surface.Name,node));
+                catalogs[2].Add(new AssetRow(surface.Name,node,surface));
                 foreach(var map in surface.Maps)
-                    if(seen.Add((map.Path,map.Start))) catalogs[3].Add(new AssetRow(map.Name,node));
+                    if(seen.Add((map.Path,map.Start))) catalogs[3].Add(new AssetRow(map.Name,node,map));
             }
         }
         foreach(var list in catalogs) list.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
@@ -233,6 +251,7 @@ public partial class MainWindow : Window
     void CatalogChanged(object sender,SelectionChangedEventArgs e)
     {
         if(Tree==null) return;
+        Batch.Visibility=Catalog.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
         Assets.Visibility=Catalog.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;
         Tree.Visibility=Catalog.SelectedIndex==0?Visibility.Visible:Visibility.Collapsed;
         Search.Clear();
@@ -241,7 +260,7 @@ public partial class MainWindow : Window
 
     void AssetSelected(object sender,SelectionChangedEventArgs e)
     {
-        if(Assets.SelectedItem is AssetRow row) Inspect(row.Owner);
+        PreviewAsset(e.AddedItems.Count>0?e.AddedItems[0] as AssetRow:Assets.SelectedItem as AssetRow);
     }
 
     void Filter(object sender,TextChangedEventArgs? e)
@@ -249,7 +268,8 @@ public partial class MainWindow : Window
         if (scene==null) return;
         if(Catalog.SelectedIndex>0)
         {
-            Assets.ItemsSource=catalogs[Catalog.SelectedIndex].Where(a=>a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches=catalogs[Catalog.SelectedIndex].Where(a=>(Stars.IsChecked!=true || stars.Contains(StarKey(a))) && a.Name.Contains(Search.Text,StringComparison.OrdinalIgnoreCase));
+            Assets.ItemsSource=(SortSize.IsChecked==true?matches.OrderByDescending(a=>a.Size):matches).ToArray();
             return;
         }
         Tree.Items.Clear();
@@ -284,25 +304,40 @@ public partial class MainWindow : Window
     void Inspect(Node node)
     {
         selected=node;
+        View.Selection=node;
+        View.Invalidate();
         InspectorScroll.ScrollToTop();
         Details.Children.Clear();
         Actions.IsEnabled=!busy;
         MeshButton.IsEnabled=node.Geometry!=null;
-        void Label(string text,bool bold=false) => Details.Children.Add(new TextBlock {
+        StackPanel group=Details;
+        void Section(string title)
+        {
+            group=new StackPanel { Margin=new Thickness(10,4,0,8) };
+            Details.Children.Add(new Expander { Header=title,Content=group,IsExpanded=true,Foreground=(Brush)Resources["Ink"],Margin=new Thickness(0,8,0,0) });
+        }
+        void Link(string name,int index,object? resource=null)
+        {
+            var button=new Button { Content=new TextBlock { Text=name } };
+            button.Click+=(_,_)=>FindAsset(node,index,resource);
+            group.Children.Add(button);
+        }
+        void Label(string text,bool bold=false) => group.Children.Add(new TextBlock {
             Text=text, Margin=new Thickness(0,bold?12:3,4,3), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
             Foreground=(Brush)Resources[bold?"Ink":"Secondary"], TextWrapping=TextWrapping.Wrap });
         Label(node.Name,true);
+        Section("Transform");
         var bounds=View.BoundsOf(node.Walk());
         if (!bounds.IsEmpty) Label($"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед.");
         Label($"GameObject #{node.Id}\nPosition   {node.Position:G4}\nRotation   {node.Rotation:G4}\nScale   {node.Scale:G4}");
         if (node.Geometry is Geometry g)
         {
-            Label(g.Name,true);
-            Label($"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Length} подмешей");
+            Section("Mesh Filter"); Link(g.Name,1);
+            Label($"{node.Source}  ·  #{node.Mesh.Id}\n{g.Vertices.Length:N0} вершин  ·  {g.Parts.Sum(p=>p.Length)/3:N0} треуг. · {g.Parts.Length} подмешей");
         }
         if (node.Light is SceneLight light)
         {
-            Label($"Light · {light.Kind}",true);
+            Section($"Light · {light.Kind}");
             Label(light.Enabled && node.ActiveInHierarchy ? "Включён" : "Выключен");
             Label($"RGB {light.Color:G3}\nИнтенсивность {light.Intensity:G4}");
             if(light.Kind!=LightKind.Directional) Label($"Радиус {light.Range:G4}");
@@ -312,25 +347,28 @@ public partial class MainWindow : Window
             Label($"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}");
         if (node.Components.Contains(82))
         {
-            Label("AudioSource",true);
+            Section("AudioSource");
             Label(node.Audio?.Name??"Нет назначенного клипа");
             if (node.Audio is Clip clip)
             {
                 var play=new Button { Content="Прослушать" };
                 play.Click+=(_,_)=>Play(clip);
-                Details.Children.Add(play);
+                group.Children.Add(play);
                 var stop=new Button { Content="Стоп" };
                 stop.Click+=(_,_)=>player.Stop();
-                Details.Children.Add(stop);
+                group.Children.Add(stop);
             }
         }
         foreach (var m in node.Materials)
         {
-            Label(m.Name+(m.Transparent?"  ·  Alpha":""),true);
-            if (m.Preview!=null) Details.Children.Add(new Image {Source=m.Preview,Height=130,Margin=new Thickness(0,8,0,8)});
+            Section("Material"+(m.Transparent?" · Alpha":"")); Link(m.Name,2,m);
+            if (m.Preview!=null) group.Children.Add(new Image {Source=m.Preview,Height=130,Margin=new Thickness(0,8,0,8)});
             foreach (var map in m.Maps)
-                Label($"{map.Slot}  ·  {map.Name}\n{map.Width} × {map.Height}  ·  Unity #{map.Format}\nScale {map.Scale}  Offset {map.Offset}");
-            Details.Children.Add(new Expander { Header="Параметры материала", Foreground=(Brush)Resources["Secondary"],
+            {
+                Link(map.Slot+" · "+map.Name,3,map);
+                Label($"{map.Width} × {map.Height}  ·  Unity #{map.Format}\nScale {map.Scale}  Offset {map.Offset}");
+            }
+            group.Children.Add(new Expander { Header="Параметры материала", Foreground=(Brush)Resources["Secondary"],
                 Content=new TextBlock {Text=string.Join("\n",m.Settings),TextWrapping=TextWrapping.Wrap,Foreground=(Brush)Resources["Secondary"]} });
         }
     }
@@ -396,6 +434,7 @@ public partial class MainWindow : Window
         var direction=new Vector3D(Math.Sin(yaw)*Math.Cos(pitch),Math.Sin(pitch),Math.Cos(yaw)*Math.Cos(pitch));
         camera.Position=center+direction*distance;
         camera.LookDirection=-direction;
+        Axes.Text=$"X {-direction.X:F1}   Y {-direction.Y:F1}   Z {-direction.Z:F1}";
         camera.UpDirection=new Vector3D(0,1,0);
         View.Invalidate();
     }
@@ -405,9 +444,18 @@ public partial class MainWindow : Window
         View.Focus();
         last=new Point(e.X,e.Y);
         if (e.Button!=Forms.MouseButtons.Left) { View.Capture=true; return; }
+        if(page=="Assets") return;
         if (View.Pick(e.X,e.Y) is Node n)
         {
-            Catalog.SelectedIndex=0;
+            RevealNode(n);
+            if(e.Clicks==2) Frame(n.Walk());
+        }
+    }
+
+    void RevealNode(Node n)
+    {
+        Go("Scene");
+        {
             if (!rows.ContainsKey(n)) Search.Clear();
             if(!rows.ContainsKey(n))
             {
@@ -422,7 +470,7 @@ public partial class MainWindow : Window
             item.IsSelected=true;
             item.BringIntoView();
             Inspect(n);
-            if (e.Clicks==2) Frame(n.Walk());
+
         }
     }
 
@@ -463,25 +511,4 @@ public partial class MainWindow : Window
         UpdateCamera();
     }
 
-    async void Export(object sender,RoutedEventArgs e)
-    {
-        if (selected==null || busy) return;
-        if (!File.Exists(blender))
-        {
-            var dialog=new OpenFileDialog { Filter="Blender|blender.exe" };
-            if (dialog.ShowDialog()!=true) return;
-            blender=dialog.FileName;
-        }
-        var node=selected;
-        bool branch=sender!=MeshButton;
-        bool rig=Rig.IsChecked==true;
-        var target=Path.Combine(preferences.Output,Path.GetFileName(folder),"Meshes");
-        var executable=blender;
-        busy=true;
-        Actions.IsEnabled=false;
-        Status.Text="Экспорт "+node.Name+"…";
-        try { Status.Text=await Task.Run(()=>Exporter.Save(node,branch,target,executable,rig)); }
-        catch (Exception ex) { Status.Text=ex.Message; }
-        finally { busy=false; Actions.IsEnabled=selected!=null; }
-    }
 }
