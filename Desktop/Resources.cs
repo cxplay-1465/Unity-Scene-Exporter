@@ -163,8 +163,12 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
     {
         // Compressed opaque atlases can decode a few alpha levels below 255.
         // Custom shaders may still use real transparency even with Standard defaults.
-        bool opaque=surface.Settings.Contains("_ZWrite = 1") &&
-            surface.Settings.Contains("_Mode = 0") && !surface.Settings.Contains("_Surface = 1");
+        // Some shaders (including HDRP) omit the Standard shader's _Mode.
+        var values=surface.Scalars;
+        bool opaque=values.GetValueOrDefault("_ZWrite")==1 &&
+            values.GetValueOrDefault("_Mode")==0 &&
+            values.GetValueOrDefault("_Surface")==0 &&
+            values.GetValueOrDefault("_SurfaceType")==0;
         int threshold=opaque?250:255;
         for(int i=3;i<bgra.Length;i+=4)
             if(bgra[i]<threshold) return true;

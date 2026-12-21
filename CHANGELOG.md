@@ -1,5 +1,10 @@
 # Development
 
+## 1.6.0-preview.8 · Depth and opaque textures
+
+- Depth-writing materials without a Standard shader _Mode now tolerate small compression errors in otherwise opaque alpha channels. Verified both cutouts in Final Hours Demo Menu. Ch01 decals and cobwebs still use blending.
+- Исправлено перекрытие объектов в Final Hours Demo. Если материал записывает глубину и не содержит _Mode, небольшие погрешности сжатия альфа-канала больше не отправляют непрозрачный меш в прозрачный проход. Проверены обе фигуры в Menu, декали и паутина в Ch01.
+
 ## 1.6.0-preview.7 · Euler rotations and Unity 2019 scenes
 
 - Generic clips now apply ZXY Euler rotations in playback and Blender Actions, including FBX export. Global ranks filtered clips by bone coverage, warns on incomplete matches and lists indexed controllers referencing each clip. Shared bone names alone cannot confirm the intended character.
