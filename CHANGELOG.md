@@ -1,5 +1,10 @@
 # Development
 
+## 1.6.1 · Unreal FBX face orientation
+
+- Reverse triangle winding in the Unreal profile to compensate for the reflected coordinate basis. Preserve imported smoothing normals and UV assignments. Re-export affected FBX files before reimporting them into Unreal.
+- Исправлено направление граней статических и скелетных мешей в профиле Unreal. Сохранены нормали сглаживания и привязка UV. Для старых FBX повторите экспорт и импорт в Unreal.
+
 ## 1.6.0 · Characters and animation
 
 - Browse prefab hierarchies and skinned meshes without opening a level. Search the game library by controller and bone coverage, play clips on the timeline and isolate the rig. The scene content drawer opens with Ctrl+Space.

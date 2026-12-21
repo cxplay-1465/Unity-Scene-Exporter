@@ -81,7 +81,9 @@ def create_object(node):
         indices = part["indices"]
         for index in range(0, len(indices), 3):
             a, b, c = indices[index:index + 3]
-            triangles.append((a, b, c))
+            # The Unreal basis reflects one axis. Reverse winding before building
+            # loops so face normals match transformed normals and UVs stay attached.
+            triangles.append((a, c, b) if ue else (a, b, c))
             slots.append(slot)
     mesh.from_pydata(vertices, [], triangles)
     for part in node["parts"]:
