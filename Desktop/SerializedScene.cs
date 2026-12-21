@@ -150,6 +150,7 @@ internal sealed class Node
     public bool Posed;
     public bool IsBone;
     public Node[] Skeleton=[];
+    public uint[] ShapePaths=[];
     public Node? BoneParent;
     public string Source = "";
     public Clip? Audio;
@@ -171,7 +172,7 @@ internal sealed class Node
 }
 
 internal readonly record struct MorphDelta(int Index,Vector3 Offset);
-internal sealed record Morph(string Name,float Weight,MorphDelta[] Deltas);
+internal sealed record Morph(string Name,float Weight,MorphDelta[] Deltas,uint Channel=0);
 internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, int[][] Parts)
 {
     public Morph[] Shapes=[];
@@ -181,8 +182,9 @@ internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, i
     public (int Bone,float Weight)[][] Influences = [];
 
     // The scene pose and the player use the same skinning math in different spaces.
-    public void Skin(Matrix4x4[] matrices,Matrix4x4 fallback,Vector3[] positions,Vector3[] normals,Matrix4x4[] normalMatrices)
+    public void Skin(Matrix4x4[] matrices,Matrix4x4 fallback,Vector3[] positions,Vector3[] normals,Matrix4x4[] normalMatrices,Vector3[]? deformed=null)
     {
+        var points=deformed??Vertices;
         bool smooth=normals.Length!=0;
         static Matrix4x4 InverseTranspose(Matrix4x4 m)=>
             Matrix4x4.Invert(m,out var inverse)?Matrix4x4.Transpose(inverse):default;
@@ -196,11 +198,11 @@ internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, i
             foreach(var (bone,weight) in Influences[i])
             {
                 if((uint)bone>=matrices.Length || !(weight>0)) continue;
-                p+=Vector3.Transform(Vertices[i],matrices[bone])*weight;
+                p+=Vector3.Transform(points[i],matrices[bone])*weight;
                 if(smooth) n+=Vector3.TransformNormal(Normals[i],normalMatrices[bone])*weight;
                 total+=weight;
             }
-            positions[i]=total>0?p/total:Vector3.Transform(Vertices[i],fallback);
+            positions[i]=total>0?p/total:Vector3.Transform(points[i],fallback);
             if(!smooth) continue;
             if(total==0) n=Vector3.TransformNormal(Normals[i],fallbackNormal);
             float length=n.LengthSquared();
@@ -471,6 +473,20 @@ internal sealed class SceneData
                 }
                 return sum>0?new(d.Index,offset/sum):d;
             }
+            if(g.Shapes.Length>0)
+            {
+                var paths=new List<uint>();
+                var current=node;
+                string pathName=current.Name;
+                for(int depth=0;depth<256;depth++)
+                {
+                    if(animatorControllers.ContainsKey(current)) { if(current==node) paths.Add(0); break; }
+                    paths.Add(MainWindow.PathId(pathName));
+                    if(!transforms.TryGetValue(current.Parent,out current)) break;
+                    pathName=current.Name+"/"+pathName;
+                }
+                node.ShapePaths=paths.ToArray();
+            }
             node.BindGeometry=g;
             node.Geometry=g with {Vertices=vertices,Normals=normals,
                 Shapes=g.Shapes.Select(s=>s with {Deltas=s.Deltas.Select(PoseDelta).ToArray()}).ToArray()};
@@ -586,14 +602,19 @@ internal sealed class SceneData
         }
         int shapeChannels = AssetFile.Count(r);
         var channelsByFrame=new string?[frames.Length];
+        var channelIds=new uint[frames.Length];
         for (int i = 0; i < shapeChannels; i++)
         {
             string channel=AssetFile.String(r);
-            r.ReadUInt32();
+            uint hash=r.ReadUInt32();
+            if(hash==0) hash=MainWindow.PathId(channel);
             int first=r.ReadInt32(), count=r.ReadInt32();
             if(first<0 || count<0 || first>frames.Length-count) continue;
             for(int j=0;j<count;j++)
+            {
                 channelsByFrame[first+j]=count==1?channel:$"{channel}_{j+1}";
+                channelIds[first+j]=hash;
+            }
         }
         var weights=new float[AssetFile.Count(r)];
         for(int i=0;i<weights.Length;i++) weights[i]=r.ReadSingle();
@@ -607,7 +628,7 @@ internal sealed class SceneData
                 if(channelsByFrame[i] is not string key || start<0 || size<0 || start>deltas.Length-size) continue;
                 var dataSlice=deltas.AsSpan(start,size).ToArray();
                 if(dataSlice.Any(d=>(uint)d.Index>=mesh.Vertices.Length || !float.IsFinite(d.Offset.LengthSquared()))) continue;
-                shapes.Add(new(key,i<weights.Length && float.IsFinite(weights[i])?weights[i]:100,dataSlice));
+                shapes.Add(new(key,i<weights.Length && float.IsFinite(weights[i])?weights[i]:100,dataSlice,channelIds[i]));
             }
             mesh.Shapes=shapes.ToArray();
             return mesh;

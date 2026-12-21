@@ -37,14 +37,26 @@ public partial class MainWindow
     int skipped;
     CancellationTokenSource? scanning;
     object? resource;
-    readonly HashSet<AnimationSource> chosenClips=[];
+    readonly Dictionary<AnimationSource,AnimationSource> chosenClips=new();
     void GlobalFolder(object sender,RoutedEventArgs e)
     {
         if(!Scenes.IsEnabled) return;
         var dialog=new Microsoft.Win32.OpenFolderDialog();
         if(dialog.ShowDialog()==true) Open(dialog.FolderName,true);
     }
-    static AnimationSource SourceFor(Hit hit)=>new(hit.File,hit.Entry.Start,hit.Entry.Size);
+    static AnimationSource SourceFor(Hit hit)=>new(hit.File,hit.Entry.Start,hit.Entry.Size,Name:hit.Name);
+    AnimationSource CurrentSource(Hit hit)=>SourceFor(hit) with {
+        RotationsOnly=RotationOnly.IsChecked==true,
+        AllowPartial=RigOnly.IsChecked==true && IncludePartial.IsChecked==true && hit.Rotates && hit.Matched>=2 && !hit.Compatible
+    };
+    void ChangeRotationMode(object sender,RoutedEventArgs e)
+    {
+        if(Results.SelectedItem is Hit hit && chosenClips.ContainsKey(SourceFor(hit)))
+        {
+            chosenClips[SourceFor(hit)]=CurrentSource(hit);
+            UpdateClipButtons();
+        }
+    }
     void ClearClips(object sender,RoutedEventArgs e)
     {
         chosenClips.Clear();
@@ -54,10 +66,10 @@ public partial class MainWindow
     {
         ClipReset.Visibility=chosenClips.Count==0?Visibility.Collapsed:Visibility.Visible;
         ClipReset.Content=(Ui.English?"Clear clip filter":"Сбросить выбор клипов")+$" ({chosenClips.Count})";
-        ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.Contains(SourceFor(h))).Select(h=>h.Name));
+        ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.ContainsKey(SourceFor(h))).Select(h=>h.Name+(chosenClips[SourceFor(h)].RotationsOnly?" · ↻":"")));
         ClipSummary.Text=chosenClips.Count==0?"":(Ui.English?"Game library · selected clips":"Вся игра · выбрано клипов")+$" · {chosenClips.Count}";
         if(Results.SelectedItem is Hit {Kind:"AnimationClip"} hit)
-            SaveResource.Content=chosenClips.Contains(SourceFor(hit))?
+            SaveResource.Content=chosenClips.ContainsKey(SourceFor(hit))?
                 (Ui.English?"Remove from selection":"Убрать из выбранных"):
                 (Ui.English?"Select for rig export":"Выбрать для экспорта рига");
     }
@@ -217,8 +229,10 @@ public partial class MainWindow
         player.Stop();
         resource=null;
         ResourceImage.Source=null;
-        Watch.Visibility=SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
+        RotationOnly.Visibility=Watch.Visibility=SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
         ResourceInfo.Text="";
+        RotationOnly.IsChecked=false;
+        InfoScroll.ScrollToTop();
         if(Results.SelectedItem is not Hit hit) return;
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
         if(hit.Kind is "Prefab" or "SkinnedMesh")
@@ -245,6 +259,9 @@ public partial class MainWindow
                         ? (Ui.English?"\nReferenced by this rig's controller.":"\nКлип найден в контроллере этого рига.")
                         : (Ui.English?"\nOutside this rig's controller. Even a full bone match can produce a distorted pose.":"\nКлипа нет в контроллере этого рига. Даже при совпадении всех костей поза может исказиться.");
                 }
+                RotationOnly.Visibility=Watch.Visibility;
+                RotationOnly.IsChecked=chosenClips.TryGetValue(SourceFor(hit),out var mode)
+                    ? mode.RotationsOnly : Watch.Visibility==Visibility.Visible && match.Count*5<total*4;
                 if(match.Count<total)
                     ResourceInfo.Text+=Ui.English?"\nPartial bone match. Check the controller before export.":"\nЧасть костей не совпала. Проверьте контроллер перед экспортом.";
             }
@@ -294,7 +311,7 @@ public partial class MainWindow
         if(Results.SelectedItem is Hit {Kind:"AnimationClip"} clip)
         {
             var key=SourceFor(clip);
-            if(!chosenClips.Add(key)) chosenClips.Remove(key);
+            if(!chosenClips.Remove(key)) chosenClips[key]=CurrentSource(clip);
             UpdateClipButtons();
             return;
         }

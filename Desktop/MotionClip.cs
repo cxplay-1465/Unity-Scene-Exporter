@@ -11,6 +11,7 @@ internal sealed class MotionClip
     readonly record struct Key(float Time,float A,float B,float C,float Value);
     readonly record struct Track(uint Path,int Attribute,int First);
     readonly List<Track> tracks=[];
+    readonly Dictionary<(uint Path,uint Channel),int> morphs=new();
     readonly Dictionary<int,int> muscles=[];
     readonly List<Key>[] curves;
     readonly float[] dense,constants;
@@ -43,14 +44,20 @@ internal sealed class MotionClip
             s.Position+=3;
             if(type==95 && custom==8 && attr is >=42 and <=136) muscles[attr]=channels;
             if(type==4 && attr is <1 or >4) throw new NotSupportedException();
-            if(type==4) tracks.Add(new(path,attr,channels));
+            if(type==137 && custom==20) morphs[(path,(uint)attr)]=channels;
+            if(type==4 && (!source.RotationsOnly || attr is 2 or 4)) tracks.Add(new(path,attr,channels));
             channels+=type!=4?1:attr==2?4:3;
         }
         s.Position=start+1328;
         long end=start+1332+4L*r.ReadUInt32();
         if(end>table) throw new InvalidDataException();
         s.Position=end;
-        curves=new List<Key>[AssetFile.Count(r,channels)];
+        // Unity 6 packs continuous and discrete streamed counts into two ushorts.
+        // Discrete bindings still consume indices in the same frame records.
+        uint packed=r.ReadUInt32();
+        int streamed=(int)(packed&65535)+(int)(packed>>16);
+        if(streamed>channels) throw new InvalidDataException();
+        curves=new List<Key>[streamed];
         for(int i=0;i<curves.Length;i++) curves[i]=[];
         frames=AssetFile.Count(r,200000);
         width=AssetFile.Count(r,channels);
@@ -153,12 +160,27 @@ internal sealed class MotionClip
         readonly MotionClip clip;
         readonly Node owner;
         readonly Geometry mesh;
+        readonly List<(int Index,Morph[] Frames)> shapes=[];
+        readonly Vector3[]? deformed;
+        public int ShapeCount=>shapes.Count;
+        public float MaxShapeWeight {get;private set;}
         readonly Matrix4x4[] normalMatrices;
         public readonly Vector3[] Positions,Normals;
         public readonly Vector3[] Lines;
         public Pose(MotionClip motion,Node n,Dictionary<uint,Node?> paths)
         {
             clip=motion; owner=n; mesh=n.BindGeometry!;
+            foreach(var group in mesh.Shapes.GroupBy(s=>s.Channel))
+            {
+                foreach(var path in owner.ShapePaths)
+                {
+                    if(!motion.morphs.TryGetValue((path,group.Key),out int index)) continue;
+                    var frames=group.Where(f=>f.Weight>0).OrderBy(f=>f.Weight).ToArray();
+                    if(frames.Length>0) shapes.Add((index,frames));
+                    break;
+                }
+            }
+            if(shapes.Count>0) deformed=new Vector3[mesh.Vertices.Length];
             var lookup=new Dictionary<Node,Joint>();
             Joint Get(Node b)
             {
@@ -222,7 +244,31 @@ internal sealed class MotionClip
                 }
             }
             for(int i=0;i<skin.Length;i++) matrices[i]=Matrix4x4.Transpose(mesh.Bind[i])*skin[i].World;
-            mesh.Skin(matrices,owner.World,Positions,Normals,normalMatrices);
+            if(deformed!=null)
+            {
+                mesh.Vertices.CopyTo(deformed,0);
+                MaxShapeWeight=0;
+                foreach(var (index,frames) in shapes)
+                {
+                    float value=clip.Sample(index,t);
+                    if(!float.IsFinite(value)) continue;
+                    MaxShapeWeight=Math.Max(MaxShapeWeight,Math.Abs(value));
+                    // Unity in-between frames are absolute deltas from the same basis.
+                    int hi=0;
+                    while(hi+1<frames.Length && frames[hi].Weight<value) hi++;
+                    float lower=hi==0?0:frames[hi-1].Weight;
+                    if(frames[hi].Weight<=lower) continue;
+                    float a=(value-lower)/(frames[hi].Weight-lower);
+                    if(hi>0) Add(frames[hi-1],1-a);
+                    Add(frames[hi],a);
+                }
+                void Add(Morph shape,float factor)
+                {
+                    if(factor==0) return;
+                    foreach(var d in shape.Deltas) deformed[d.Index]+=d.Offset*factor;
+                }
+            }
+            mesh.Skin(matrices,owner.World,Positions,Normals,normalMatrices,deformed);
         }
     }
 }

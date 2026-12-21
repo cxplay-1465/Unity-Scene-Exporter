@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 
 namespace UnitySceneExporter;
 
-internal sealed record AnimationSource(string Path,long Start,uint Size);
+internal sealed record AnimationSource(string Path,long Start,uint Size,bool RotationsOnly=false,bool AllowPartial=false,string? Name=null);
 internal sealed record UnrealOptions(bool Prefixes,bool Hull,bool LightUV);
 internal static class Exporter
 {
@@ -114,7 +114,7 @@ internal static class Exporter
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
                 : null;
-            nodes.Add(new {name=n.Name,parent,bones,nativeClips=bones.Length>0 && animations && selectedClips==null?n.NativeClips:null,skinSize=n.Skeleton.Length,weights,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
+            nodes.Add(new {name=n.Name,parent,bones,nativeClips=bones.Length>0 && animations && selectedClips==null?n.NativeClips:null,skinSize=n.Skeleton.Length,weights,shapePaths=n.ShapePaths,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?n.BatchNormals??g?.Normals??[]:Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
@@ -124,7 +124,7 @@ internal static class Exporter
             Add(root,-1);
             string json=Path.Combine(temp.FullName,"scene.json");
             using (var stream=File.Create(json))
-                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,clips=selectedClips?.Cast<object>()??ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
+                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,manual=selectedClips!=null,clips=selectedClips?.Cast<object>()??ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
             var start=new ProcessStartInfo(blender) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
             foreach (var arg in new[]{"--background","--factory-startup","--python-exit-code","1","--python",Path.Combine(AppContext.BaseDirectory,"export.py"),"--",json,output})
                 start.ArgumentList.Add(arg);

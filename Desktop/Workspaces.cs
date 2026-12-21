@@ -315,7 +315,7 @@ public partial class MainWindow
     {
         if(!branch && n.Geometry==null) { Status.Text=(Ui.English?"Select a mesh.":"Выберите меш."); return null; }
         var ue=Profile.SelectedIndex==1?new UnrealOptions(Prefixes.IsChecked==true,Hull.IsChecked==true,LightUV.IsChecked==true):null;
-        return new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue,BindRest.IsChecked==true,Clips.IsChecked==true,Path.Combine(preferences.Output,"Exports"),chosenClips.Count==0?null:chosenClips.ToArray());
+        return new Job(n,branch,ExportDirectory(),Rig.IsChecked==true,Format.SelectedIndex,Textures.IsChecked==true,Lights.IsChecked==true,ue,BindRest.IsChecked==true,Clips.IsChecked==true,Path.Combine(preferences.Output,"Exports"),chosenClips.Count==0?null:chosenClips.Values.ToArray());
     }
     void RemoveJob(object sender,RoutedEventArgs e)
     {

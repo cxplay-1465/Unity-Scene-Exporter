@@ -32,25 +32,27 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 
 **Scene assets** lists resources in the loaded scenes. Double-click a tile to inspect it and press Esc to return. Use Ctrl or Shift to queue several meshes. **Game library** searches game files and can save textures and audio directly.
 
-Enable **Rig** for an editable armature per shared skeleton. The scene pose becomes the rest pose. Unsupported meshes fall back to static export.
+Enable **Rig** for an editable armature per shared skeleton. Choose Bind Pose or use the scene pose as rest. Unsupported meshes fall back to static export.
 
 ### Characters outside scenes
 
 Open Game library → Browse game without a scene. Choose Prefab or SkinnedMesh and open the result in 3D. This replaces the viewport with a hierarchy from a serialized asset file. Prefab entries are inferred from root transforms. Avatar and AnimatorController entries show metadata only.
 
-Select a character in Scene, return to Game library and enable Find clips for the selected character. Select individual clips before queueing an export or clear the filter to export all compatible clips. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
+Select a character in Scene, return to Game library and enable Find clips for the selected character. Select individual clips before queueing an export or clear the selection to restore automatic controller matching. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
 
 ### Animation preview
 
-Select a rigged mesh or character root in Scene. In Game library enable **Find clips for the selected character**, select a compatible Generic clip and click **Play in Scene**. Use the timeline to scrub, step by frame, change speed or show the skeleton. Closing playback restores the scene. The preview affects compatible meshes under the selection only. Export settings are independent.
+Select a rigged mesh or character root in Scene. In Game library enable **Find clips for the selected character**, select a compatible Generic clip and click **Play in Scene**. Use the timeline to scrub, step by frame, change speed or show the skeleton. Closing playback restores the scene. The preview affects compatible meshes under the selection only. The rotation mode is saved per selected clip when adding a rig to the queue.
 
 ### Character export
 
 Enable **Export rig** and **Bind Pose** to use the inverse Unity bind matrices as the skeleton rest pose. Disable Bind Pose to keep the current scene pose as rest. The original bind pose may be crouched. Blend Shapes become relative keys.
 
-**AnimationClips + Scene Pose** exports compatible Generic transform tracks from the level, resources and referenced asset files. Tested with Blender 5.3.1 and Unity 2022.3. Select the armature, then choose a saved action in Dope Sheet → Action Editor. Unlink the action before clearing pose transforms. For FBX imports choose the armature action, not the shape key track.
+**AnimationClips + Scene Pose** exports compatible Generic transform tracks from the level, resources and referenced asset files. Tested with Blender 5.3.1 and Unity 2022.3. Select the armature, then choose a saved action in Dope Sheet → Action Editor. Unlink the action before clearing pose transforms. In BLEND, animated Blend Shapes follow the armature action through custom properties and drivers. FBX importers can split mesh and rig tracks. In Blender, pair each shape key action with the armature take of the same name.
 
-Details → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations, animated shape weights and Animator transitions are unsupported. Export one character at a time for FBX.
+Enable **Show potentially incompatible clips** to try a partial match. Explicitly selecting one with at least two matching joints and a rotation track allows it through the 80% export filter. **Rotations only** defaults on below 80% in this mode. It preserves local translations and scales, including root position. Different rest axes can still twist limbs. Check the export log for skipped selections.
+
+Details → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations and Animator transitions are unsupported. Export one character at a time for FBX.
 
 ## Compatibility
 
@@ -88,7 +90,9 @@ For bug reports, include the viewer version, Unity build version, level number, 
 - Вкладка **Ресурсы сцены** показывает ресурсы загруженных сцен. Двойной щелчок открывает плитку, Esc возвращает к списку. Во вкладке **Вся игра** можно искать по файлам игры и сохранять текстуры и аудио отдельно.
 - Ctrl+, открывает настройки языка, папки экспорта и пути к Blender. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полноэкранный режим.
 
-- Для просмотра персонажа без уровня откройте **Вся игра → Открыть игру без сцены → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. Во вкладке «Вся игра» включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
+- Для просмотра персонажа без уровня откройте **Вся игра → Открыть игру без сцены → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. Во вкладке «Вся игра» включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без ручного выбора программа использует клипы контроллера, если он найден. Иначе она подбирает клипы по скелету.
+- Для чужой анимации включите «Показать потенциально несовместимые». При совпадении ниже 80% выберите клип вручную. Нужны минимум две совпавшие кости и дорожка вращения. Режим «Только вращения» сохраняет локальные позиции и масштаб костей, включая положение корня. Различия осей костей всё ещё могут исказить позу. В журнале экспорта перечислены пропущенные клипы.
+- Мимика из совместимых скелетных клипов воспроизводится в просмотрщике и в BLEND вместе с действием арматуры. После импорта FBX в Blender для каждой сетки может понадобиться выбрать одноимённое действие Shape Keys.
 - Общие PNG находятся в `<папка экспорта>/Exports/`. При переносе FBX сохраните относительное расположение папок. Ранее выгруженные текстуры остаются на месте.
 
 - В панели «Свойства» нажмите «Анимации». Процент на плитке показывает долю совпавших костей основного скелета. Фильтр контроллера меняет список, для экспорта отметьте нужные клипы отдельно. Также можно выбрать персонажа во вкладке «Сцена», затем **Вся игра → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.

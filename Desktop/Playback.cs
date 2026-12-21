@@ -130,7 +130,8 @@ public partial class MainWindow
         var owner=selected;
         try
         {
-            var clip=await System.Threading.Tasks.Task.Run(()=>new MotionClip(SourceFor(hit)));
+            var source=CurrentSource(hit);
+            var clip=await System.Threading.Tasks.Task.Run(()=>new MotionClip(source));
             if(request!=motionRequest || selected!=owner || !ReferenceEquals(Results.SelectedItem,hit) || page!="Global") return;
             var group=Character();
             if(group==null) return;
@@ -145,7 +146,7 @@ public partial class MainWindow
             motion=clip;
             Go("Scene");
             Timeline.Visibility=Visibility.Visible;
-            MotionTitle.Text=hit.Name;
+            MotionTitle.Text=hit.Name+(source.RotationsOnly?" · ↻":"");
             SeekBar.Maximum=clip.Duration;
             SeekBar.Value=0;
             View.ShowBones=BonesToggle.IsChecked==true;

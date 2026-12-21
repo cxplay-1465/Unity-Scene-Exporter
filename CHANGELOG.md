@@ -1,5 +1,17 @@
 # Development
 
+## 1.6.0 · Characters and animation
+
+- Browse prefab hierarchies and skinned meshes without opening a level. Search the game library by controller and bone coverage, play clips on the timeline and isolate the rig. The scene content drawer opens with Ctrl+Space.
+- Export shared armatures with bind or scene pose, Generic actions and relative shape keys. Compatible skeletal clips animate Blend Shape weights in the viewport, BLEND and FBX. Tested with Blender 5.3.1.
+- Manually selected partial matches can bypass the automatic 80% cutoff. Rotations only preserves bone lengths by ignoring translation and scale tracks. Queue entries remember per-clip settings. The export log names skipped selections.
+- Read packed continuous and discrete stream counts in Unity 6000.4. Humanoid muscle conversion remains experimental. Root motion and IK for Humanoid, standalone facial clips and full Timeline playback remain unsupported.
+
+- Просмотр префабов без открытия уровня, поиск по контроллеру и совпадению костей, таймлайн, изоляция рига и нижняя панель ресурсов по Ctrl+Space.
+- Экспорт общей арматуры с позой привязки или позой сцены, действиями Generic и ключами формы. Веса Blend Shapes из совместимых скелетных клипов воспроизводятся в просмотрщике, BLEND и FBX. Проверено в Blender 5.3.1.
+- Для вручную выбранных частичных совпадений можно обойти автоматический порог 80%. «Только вращения» сохраняет длину костей. Очередь запоминает режим каждого клипа. В журнале указаны пропуски.
+- Исправлено чтение счётчиков непрерывных и дискретных дорожек Unity 6000.4. Humanoid остаётся экспериментальным. Для него пока нет IK и движения корня. Отдельные клипы мимики и постановки Timeline целиком не поддерживаются.
+
 ## 1.6.0-preview.12 · Skinning and clip diagnostics
 
 - Keep intermediate transforms between weighted joints of a skin even when helpers have no standard bone prefix. Stop at Animator boundaries. The viewport and exporter share the resulting hierarchy.

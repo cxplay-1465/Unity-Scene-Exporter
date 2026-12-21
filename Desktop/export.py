@@ -115,6 +115,7 @@ def create_object(node):
         obj.shape_key_add(name="Basis", from_mix=False)
         for shape in node["shapes"]:
             key = obj.shape_key_add(name=shape["name"], from_mix=False)
+            key.value = 0.0
             for delta in shape["deltas"]:
                 key.data[delta["index"]].co += unit * (basis @ vector(delta["offset"]))
     return obj
@@ -174,10 +175,13 @@ def bindings(file, entry, paths, primary, humans):
         return
     tracks, index = {}, 0
     muscles = {}
+    morphs = {}
     for path, attr, typ, custom in struct.iter_unpack("<II12xIB3x", file.read(28 * count)):
         width = {1:3, 2:4, 3:3, 4:3}.get(attr) if typ == 4 else 1
         if typ == 95 and custom == 8 and 42 <= attr <= 136:
             muscles[attr] = index
+        if typ == 137 and custom == 20:
+            morphs[path, attr] = index
         if not width:
             return
         key = paths.get(path)
@@ -191,10 +195,15 @@ def bindings(file, entry, paths, primary, humans):
             if any(i is not None for i in axes):
                 tracks.setdefault(key, {})[95] = (axes, spec)
     matched = primary.intersection(tracks)
-    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] or 4 in tracks[k] or 95 in tracks[k] for k in matched):
+    minimum = 2 if entry.get("allowPartial") else max(2, math.ceil(0.8 * len(primary)))
+    if len(matched) < minimum or not any(2 in tracks[k] or 4 in tracks[k] or 95 in tracks[k] for k in matched):
         return
     file.seek(base)
-    return name, tracks, decode_curves(file.read(size), start, index)
+    if entry.get("rotationsOnly"):
+        for track in tracks.values():
+            track.pop(1, None)
+            track.pop(3, None)
+    return name, tracks, decode_curves(file.read(size), start, index), morphs
 
 
 def decode_curves(data, start, channels):
@@ -204,6 +213,7 @@ def decode_curves(data, start, channels):
     pos += 4
     end = pos + words * 4
     streamed, frames, dense, rate, begin, samples = struct.unpack_from("<IIIffI", data, end)
+    streamed = (streamed & 65535) + (streamed >> 16)
     if streamed + dense > channels or samples != frames * dense:
         raise ValueError("curve layout")
     dense_pos = end + 24
@@ -245,7 +255,37 @@ def decode_curves(data, start, channels):
     return first, last, rate, sample
 
 
-def write_actions(rig, names, bones, scene, rest, primary, native):
+def shape_controls(rig, parts):
+    # Drive shape keys from the armature Action so switching takes also switches
+    # facial animation, including during Blender's FBX all-actions bake.
+    controls = []
+    for obj, node in parts:
+        groups = defaultdict(list)
+        for i, shape in enumerate(node.get("shapes") or []):
+            if shape.get("channel") is None or shape["weight"] <= 0:
+                continue
+            key = obj.data.shape_keys.key_blocks[i+1]
+            groups[shape["channel"]].append((shape["weight"], key))
+        for channel, frames in groups.items():
+            frames.sort(key=lambda pair: pair[0])
+            group = []
+            for weight, key in frames:
+                prop = "USE_" + str(len(controls)) + "_" + str(len(group)) + "_" + key.name[:24]
+                rig[prop] = 0.0
+                path = '["' + bpy.utils.escape_identifier(prop) + '"]'
+                key.slider_min, key.slider_max = -10, 10
+                driver = key.driver_add("value").driver
+                driver.type = 'AVERAGE'
+                var = driver.variables.new()
+                var.type = 'SINGLE_PROP'
+                var.targets[0].id = rig
+                var.targets[0].data_path = path
+                group.append((weight, path))
+            controls.append((node.get("shapePaths", []), channel, group))
+    return controls
+
+
+def write_actions(rig, names, bones, scene, rest, primary, native, parts):
     if not document.get("animations"):
         return
     paths = paths_for(bones)
@@ -270,7 +310,11 @@ def write_actions(rig, names, bones, scene, rest, primary, native):
         left = actual.inverted_safe() @ parent_rest @ local @ trs(p,q,s).inverted_safe()
         transforms[key] = left, correction, (p,q,s)
 
-    def bake(title, tracks, timing=None):
+    controls = shape_controls(rig, parts)
+    animated_paths = set()
+    baked = []
+
+    def bake(title, tracks, timing=None, morphs=None):
         first,last,rate,sample = timing or (0,0,1,None)
         steps = round((last-first)*rate)
         if steps * len(tracks) > 2000000:
@@ -338,9 +382,36 @@ def write_actions(rig, names, bones, scene, rest, primary, native):
                     for point in curve.keyframe_points:
                         point.interpolation = 'LINEAR'
                     curve.update()
+            for candidates, channel, group in controls:
+                index = next((morphs[p, channel] for p in candidates if (p, channel) in (morphs or {})), None)
+                rows = [[] for _ in group]
+                for step in range(steps+1 if index is not None else 1):
+                    t = min(last, first + step/rate)
+                    value = sample(index, t) if index is not None else 0
+                    if not math.isfinite(value):
+                        raise ValueError("invalid shape weight")
+                    hi = 0
+                    while hi+1 < len(group) and group[hi][0] < value:
+                        hi += 1
+                    lower = group[hi-1][0] if hi else 0
+                    factor = (value-lower)/(group[hi][0]-lower) if group[hi][0]>lower else 0
+                    for j, row in enumerate(rows):
+                        row.extend((1+(t-first)*fps, factor if j==hi else 1-factor if j==hi-1 else 0))
+                for (_, path), row in zip(group, rows):
+                    if any(abs(v)>1e-7 for v in row[1::2]):
+                        animated_paths.add(path)
+                    if max(row[1::2])-min(row[1::2]) < 1e-7:
+                        row = row[:2]
+                    curve = bag.fcurves.new(path)
+                    curve.keyframe_points.add(len(row)//2)
+                    curve.keyframe_points.foreach_set("co", row)
+                    for point in curve.keyframe_points:
+                        point.interpolation = 'LINEAR'
+                    curve.update()
         except Exception:
             bpy.data.actions.remove(action)
             raise
+        baked.append(action)
         action_names.append(action.name)
         return action
 
@@ -357,9 +428,38 @@ def write_actions(rig, names, bones, scene, rest, primary, native):
                     clip = bindings(file, entry, paths, primary, humans)
                     if clip:
                         bake(*clip)
+                        exported.add((path, entry["start"]))
                 except (ValueError, IndexError, struct.error, OverflowError) as error:
                     print("Skipped clip", entry["start"], error)
     data.action = None
+    # FBX skips actions containing paths to deleted properties.
+    unused = {path for _, _, group in controls for _, path in group} - animated_paths
+    if unused:
+        for action in baked:
+            curves = action.layers[0].strips[0].channelbags[0].fcurves
+            for curve in list(curves):
+                if curve.data_path in unused:
+                    curves.remove(curve)
+    # Keep manual sliders editable when no exported clip animates this channel.
+    for obj, node in parts:
+        if not node.get("shapes"):
+            continue
+        keys = obj.data.shape_keys
+        if not keys.animation_data:
+            continue
+        for driver in list(keys.animation_data.drivers):
+            path = driver.driver.variables[0].targets[0].data_path
+            if path not in animated_paths:
+                value_path = driver.data_path
+                keys.driver_remove(value_path)
+                keys.path_resolve(value_path[:-6]).value = 0.0
+    for _, _, group in controls:
+        for _, path in group:
+            prop = bpy.utils.unescape_identifier(path[2:-2])
+            if path not in animated_paths:
+                del rig[prop]
+            else:
+                rig[prop] = 0.0
 
 
 
@@ -417,7 +517,7 @@ def attach_rig(parts):
         obj.matrix_parent_inverse = inverse
         obj.matrix_basis = world
     write_actions(rig,names,bones,scene,rest,{b["id"] for b in parts[0][1]["bones"]},
-                  set(parts[0][1].get("nativeClips") or []))
+                  set(parts[0][1].get("nativeClips") or []), parts)
     rig.select_set(False)
 
 
@@ -482,10 +582,17 @@ for node in document["nodes"]:
 
 bpy.context.view_layer.update()
 action_names = []
+exported = set()
 link_skeletons(skinned)
 bpy.context.view_layer.update()
 if skinned and document.get("animations"):
-    (source.parent / "actions.txt").write_text("Actions: " + ", ".join(action_names), encoding="utf-8")
+    report = "Actions: " + ", ".join(action_names)
+    if document.get("manual"):
+        skipped = [entry.get("name") or str(entry["start"]) for entry in document["clips"]
+                   if (entry["path"], entry["start"]) not in exported]
+        if skipped:
+            report += "\nSkipped / Пропущено: " + ", ".join(skipped)
+    (source.parent / "actions.txt").write_text(report, encoding="utf-8")
 
 if ue:
     for obj in list(bpy.context.scene.objects):
