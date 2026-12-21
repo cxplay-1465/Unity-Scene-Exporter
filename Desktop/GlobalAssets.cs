@@ -13,8 +13,14 @@ namespace UnitySceneExporter;
 
 public partial class MainWindow
 {
-    sealed record Hit(string File,long Id,Entry Entry,string Kind,string Name)
+    // Selection and thumbnail caches need stable identity when rig scores or lazy metadata change.
+    sealed class Hit(string file,long id,Entry entry,string kind,string name)
     {
+        public string File { get; }=file;
+        public long Id { get; }=id;
+        public Entry Entry { get; }=entry;
+        public string Kind { get; }=kind;
+        public string Name { get; }=name;
         public (uint Path,uint Attribute)[]? Bindings;
         public HashSet<(string File,long Id)>? ControllerRefs;
         public int Matched,Total;

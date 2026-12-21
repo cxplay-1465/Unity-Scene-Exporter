@@ -1,5 +1,15 @@
 # Development
 
+## 1.7.0-preview.5 · Game library selection
+
+- Fixed a stale selection when switching from a scored AnimationClip to Timeline or another category. Changing rig compatibility no longer breaks the association between a tile, its details and the action button.
+- Verified repeated category changes, clearing results by search and opening the selected director without adding the old clip to the export selection.
+
+## 1.7.0-preview.5 · Выбор ресурсов игры
+
+- Исправлено зависание панели свойств после перехода от AnimationClip с оценкой совместимости к катсценам или другой категории. При пересчёте совпадения с ригом выделение, свойства и кнопка действия сохраняют связь с одной карточкой.
+- Проверены повторные переходы между категориями, поиск без результатов и открытие постановки без добавления старого клипа в экспорт.
+
 ## 1.7.0-preview.4 · Cutscene browser
 
 - Game library indexes PlayableDirector components and follows references to Timeline assets. Filter by timeline, host, track, component, target or source file.
