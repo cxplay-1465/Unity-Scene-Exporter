@@ -56,6 +56,8 @@ Enable **Show potentially incompatible clips** to try a partial match. Explicitl
 
 Details → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations and Animator transitions are unsupported. Export one character at a time for FBX.
 
+In **Game library → Cutscenes · Timeline**, search for a Timeline name, track, bound object or component. Select a director to inspect its saved bindings. Choose the top row to open the director's hierarchy or select a bound track to focus its target. Opening replaces the current scene. You can copy the binding list without opening anything. Prefabs matched only by name are listed last. A missing target may be set at runtime. This view does not run scripts or play a complete Timeline.
+
 Use **FaceOrientation** to inspect geometry without transparency or backface culling. Blue faces point toward the camera and red faces point away. Other modes keep your culling setting. **Export → Flip normals** reverses every face and vertex normal in jobs added after the box is checked. Leave it off for normal exports.
 
 **Statistics** in the status bar counts all loaded objects, including hidden ones. Choose a level to narrow the report. In **Scene assets → Meshes**, switch to **All instances** to search by hierarchy path or object ID (e.g. `#7079`). Hover over a tile for its path.
@@ -83,6 +85,8 @@ For a scene summary without opening the window, run `dotnet dist/UnitySceneExpor
 For bug reports, include the viewer version, Unity build version, level number, steps to reproduce and the status message. Please omit game files and personal paths.
 
 ## Русская инструкция
+
+В разделе **Вся игра → Катсцены · Timeline** ищите по названию Timeline, дорожки, объекта или компонента. Выберите карточку и нажмите «Скопировать привязки» для получения списка. Первая строка открывает иерархию постановки, остальные позволяют выбрать объект дорожки. При открытии текущая сцена заменяется. В конце списка показаны префабы, найденные только по имени. Если цель не сохранена, игра может назначать её при запуске. Просмотр не запускает скрипты и не воспроизводит Timeline целиком.
 
 Режим **FaceOrientation** показывает геометрию без прозрачности и отсечения. Синим отмечены лицевые стороны, красным обратные. При смене режима снова действует настройка отсечения. **Экспорт → Перевернуть нормали** меняет направление всех граней и вершинных нормалей в новых заданиях. Для обычного экспорта оставьте флажок снятым.
 

@@ -84,7 +84,7 @@ public partial class MainWindow
 
     void OpenGlobalTile(object sender,MouseButtonEventArgs e)
     {
-        if(Results.SelectedItem is Hit {Kind:"Prefab" or "SkinnedMesh"})
+        if(Results.SelectedItem is Hit {Kind:"Prefab" or "SkinnedMesh" or "PlayableDirector"})
             SaveGlobal(sender,e);
         else if(Watch.Visibility==Visibility.Visible) PreviewMotion(sender,e);
         else if(resource is Clip) ListenGlobal(sender,e);

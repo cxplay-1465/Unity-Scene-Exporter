@@ -47,6 +47,19 @@ internal sealed class PrefabIndex
         }
     }
 
+    public long RootOf(long gameObject)
+    {
+        var item=items.Values.FirstOrDefault(n=>n.Id==gameObject);
+        if(item==null) return 0;
+        var seen=new HashSet<long>();
+        while(items.TryGetValue(item.Parent,out var parent))
+        {
+            if(!seen.Add(item.Transform)) return 0;
+            item=parent;
+        }
+        return item.Id;
+    }
+
     public long FirstRenderer(Item root)
     {
         var queue=new Queue<long>();

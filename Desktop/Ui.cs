@@ -31,6 +31,8 @@ internal static class Ui
         resources["HomeHelp"]=English?"Scene assets lists the open levels. Game library includes prefabs, animations and other files from the game.":"«Ресурсы сцены» показывает содержимое открытых уровней. Во вкладке «Вся игра» можно найти префабы, анимации и другие ресурсы без загрузки сцены.";
         resources["EmptyHistory"]=English?"Opened games will appear here.":"Здесь появятся игры, которые вы открывали.";
         resources["Kind1"]=English?"Meshes":"Меши";
+        resources["CopyTracksLabel"]=English?"Copy bindings":"Скопировать привязки";
+        resources["DirectorLabel"]=English?"Cutscenes · Timeline":"Катсцены · Timeline";
         resources["FrontLabel"]=English?"Front":"Лицевая";
         resources["BackLabel"]=English?"Back":"Обратная";
         resources["FaceHint"]=English?"FaceOrientation shows front faces in blue and backs in red, even with culling on.":"FaceOrientation показывает лицевые стороны синим, обратные красным, даже при включённом отсечении.";

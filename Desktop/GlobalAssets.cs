@@ -22,13 +22,15 @@ public partial class MainWindow
         bool? humanoid;
         public bool Humanoid=>humanoid??=Bindings?.Any(x=>x.Attribute==95)==true;
         public bool Compatible=>Rotates && Matched>=2 && Matched*5>=Total*4;
-        public string Caption=>(Humanoid?"Humanoid β · ":"")+(Total==0?Kind:
+        public string Caption=>Candidate?(Ui.English?"Prefab · name match":"Префаб · по имени"):Director!=null?$"{Director.Type} · {Director.Links.Length}":(Humanoid?"Humanoid β · ":"")+(Total==0?Kind:
             Bindings is not {Length:>0} ? (Ui.English?"Unsupported":"Нет поддержки"):
             $"{(Compatible?"":"⚠ ")}{100*Matched/Total}% · {Matched}/{Total}");
+        public DirectorInfo? Director;
+        public bool Candidate;
         public long Renderer;
         public string Hint=>Display+"\n"+Kind+" · "+Source;
         public string Badge=>Kind switch {
-            "AudioClip"=>"♫","AnimationClip"=>"▶","Avatar"=>"♙","Prefab"=>"◇",
+            "PlayableDirector"=>"▤","AudioClip"=>"♫","AnimationClip"=>"▶","Avatar"=>"♙","Prefab"=>"◇",
             "AnimatorController"=>"↔","SkinnedMesh"=>"◇","Mesh"=>"⬡","Material"=>"●",_=>"▧"};
         public string Display=>Ui.Display(Name);
         public string Source=>(Ui.English?$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} B":$"{Path.GetFileName(File)} · #{Id} · {Entry.Size:N0} Б");
@@ -103,11 +105,20 @@ public partial class MainWindow
             try
             {
                 using var owner=new AssetFile(path);
+                using var references=new UnitySceneExporter.Resources(dir,owner);
+                PrefabIndex? index=null;
+                var candidates=new Dictionary<long,Hit>();
                 if(file.EndsWith(".assets",StringComparison.OrdinalIgnoreCase))
                 {
-                    var index=new PrefabIndex(owner,token);
+                    index=new PrefabIndex(owner,token);
                     foreach(var root in index.Roots)
-                        list.Add(new(path,root.Id,owner.Entries[root.Id],"Prefab",root.Name){Renderer=index.FirstRenderer(root)});
+                    {
+                        var hit=new Hit(path,root.Id,owner.Entries[root.Id],"Prefab",root.Name){Renderer=index.FirstRenderer(root)};
+                        list.Add(hit);
+                        if(root.Name.Contains("cutscene",StringComparison.OrdinalIgnoreCase) ||
+                            root.Name.Contains("cinematic",StringComparison.OrdinalIgnoreCase))
+                            candidates[root.Id]=hit;
+                    }
                     foreach(var skin in index.Skins)
                         list.Add(new(path,skin.Id,owner.Entries[skin.Id],"SkinnedMesh",skin.Name){Renderer=skin.Renderer});
                 }
@@ -115,6 +126,17 @@ public partial class MainWindow
                 foreach(var (id,entry) in owner.Entries)
                 {
                     token.ThrowIfCancellationRequested();
+                    if(entry.Type==320)
+                    {
+                        try
+                        {
+                            var info=ReadDirector(owner,entry,references);
+                            if(index!=null && candidates.Count>0) candidates.Remove(index.RootOf(info.Owner.Id));
+                            list.Add(new(path,id,entry,"PlayableDirector",info.Name.Length>0?info.Name:info.Owner.Name){Director=info});
+                        }
+                        catch(Exception ex) when(ex is IOException or InvalidDataException or KeyNotFoundException or ArgumentOutOfRangeException) { errors++; }
+                        continue;
+                    }
                     var kind=entry.Type switch {43=>"Mesh",21=>"Material",28=>"Texture2D",83=>"AudioClip",74=>"AnimationClip",91=>"AnimatorController",90=>"Avatar",_=>null};
                     if(kind==null) continue;
                     reader.BaseStream.Position=entry.Start;
@@ -125,6 +147,7 @@ public partial class MainWindow
                         { Bindings=entry.Type==74?ReadBindings(reader,entry):null,
                           ControllerRefs=entry.Type==91?ControllerClips(owner,entry):null });
                 }
+                foreach(var candidate in candidates.Values) candidate.Candidate=true;
             }
             catch(Exception ex) when(ex is not OperationCanceledException) { errors++; }
         }
@@ -156,7 +179,7 @@ public partial class MainWindow
     void SearchGlobal(object sender,RoutedEventArgs e)
     {
         if(library==null) return;
-        var kind=(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
+        var kind=GlobalType.SelectedItem==DirectorCategory?"PlayableDirector":(GlobalType.SelectedItem as ComboBoxItem)?.Content as string;
         if(GlobalType.SelectedItem!=ClipCategory) RigOnly.IsChecked=false;
         bool clips=GlobalType.SelectedItem==ClipCategory;
         ClipTools.Visibility=clips?Visibility.Visible:Visibility.Collapsed;
@@ -170,15 +193,21 @@ public partial class MainWindow
             (h.Matched,h.Rotates)=rig?.Score(h)??default;
         }
         var q=Query.Text.Trim();
-        var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind) &&
+        var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind || (kind=="PlayableDirector" && h.Candidate)) &&
             (!filter || (rig!=null && (h.Compatible || IncludePartial.IsChecked==true))) &&
             (refs==null || refs.Contains((Path.GetFileName(h.File).ToUpperInvariant(),h.Id))) &&
-            (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
+            (Ui.MatchName(h.Name,q) || h.Director?.Matches(q)==true || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
+        if(kind=="PlayableDirector") rows=rows.OrderBy(h=>h.Candidate).ToArray();
         if(filter && clips) rows=rows.OrderByDescending(h=>h.Matched).ToArray();
         Results.ItemsSource=rows;
         ScheduleGlobalTiles();
         if(filter && rig==null) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
         IndexStatus.Text=(Ui.English?$"Found {rows.Length:N0} of {library.Count:N0} · errors {skipped}":$"Найдено {rows.Length:N0} из {library.Count:N0} · ошибок {skipped}");
+        if(kind=="PlayableDirector")
+        {
+            int possible=rows.Count(h=>h.Candidate);
+            IndexStatus.Text+=$" · PlayableDirector {rows.Length-possible} · "+(Ui.English?"By name ":"По имени ")+possible;
+        }
         if(rig!=null) IndexStatus.Text+=$" · {rig.Main.Name}";
     }
 
@@ -228,6 +257,11 @@ public partial class MainWindow
     {
         player.Stop();
         resource=null;
+        CopyDirector.Visibility=Visibility.Collapsed;
+        DirectorTracks.ItemsSource=null;
+        DirectorTracks.Visibility=Visibility.Collapsed;
+        ResourceImage.Visibility=Visibility.Visible;
+        SaveResource.IsEnabled=true;
         ResourceImage.Source=null;
         RotationOnly.Visibility=Watch.Visibility=SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
         ResourceInfo.Text="";
@@ -235,6 +269,13 @@ public partial class MainWindow
         InfoScroll.ScrollToTop();
         if(Results.SelectedItem is not Hit hit) return;
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
+        if(hit.Candidate) ResourceInfo.Text+=Ui.English?"\nPossible cutscene by prefab name only. No indexed director in this hierarchy.":"\nВозможная катсцена по имени префаба. В этой ветке не найден PlayableDirector.";
+        if(hit.Director!=null)
+        {
+            ResourceImage.Visibility=Visibility.Collapsed;
+            ShowDirector(hit.Director);
+            return;
+        }
         if(hit.Kind is "Prefab" or "SkinnedMesh")
         {
             if(globalThumbs.TryGetValue(hit,out var thumb)) ResourceImage.Source=thumb;
@@ -313,6 +354,16 @@ public partial class MainWindow
             var key=SourceFor(clip);
             if(!chosenClips.Remove(key)) chosenClips[key]=CurrentSource(clip);
             UpdateClipButtons();
+            return;
+        }
+        if(Results.SelectedItem is Hit {Director:DirectorInfo director} cut)
+        {
+            if(!Scenes.IsEnabled || !SaveResource.IsEnabled) return;
+            var target=(DirectorTracks.SelectedItem as TrackLink)?.Target??director.Owner;
+            Additive.IsChecked=false;
+            Scenes.SelectedIndex=-1;
+            await DisplayLevel(new Level(Path.GetFileName(target.File),cut.Name),
+                new Hit(target.File,target.Id,default,"Prefab",target.Name));
             return;
         }
         if(Results.SelectedItem is Hit {Kind:"Prefab" or "SkinnedMesh"} prefab)

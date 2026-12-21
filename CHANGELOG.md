@@ -1,5 +1,17 @@
 # Development
 
+## 1.7.0-preview.4 · Cutscene browser
+
+- Game library indexes PlayableDirector components and follows references to Timeline assets. Filter by timeline, host, track, component, target or source file.
+- Inspect saved track bindings, copy a report or open the associated hierarchy with the target selected. Tracks without saved targets remain listed.
+- Prefab names containing Cutscene or Cinematic are shown separately when their hierarchy has no indexed director. These are possible matches only. Runtime bindings and full Timeline playback are outside this preview.
+
+## 1.7.0-preview.4 · Катсцены
+
+- Во вкладке «Вся игра» появилась категория «Катсцены · Timeline». Поиск учитывает название постановки, владельца PlayableDirector, дорожки, компоненты, привязанные объекты и имена файлов.
+- Список привязок можно скопировать. При открытии постановки или цели дорожки загружается соответствующая иерархия. Дорожки без сохранённой цели остаются в списке.
+- Префабы со словами Cutscene и Cinematic без найденного в ветке PlayableDirector помечены как совпадения по имени. Воспроизведение Timeline целиком и назначение привязок игровым кодом не поддерживаются.
+
 ## 1.7.0-preview.3 · Face orientation
 
 - Correct triangle winding when converting Unity axes to Blender. Preserve source vertex normals when available. Negative object and parent scales remain in the hierarchy. The Unreal profile keeps its previous winding correction.
