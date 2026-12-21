@@ -53,7 +53,7 @@ Inspector → Animations shows matching clips and the percentage of bones covere
 
 ## Compatibility
 
-Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
+Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Experimental Unity 2019.1–2019.4 scene support has been checked with synthetic fixtures only. Animation decoding for 2019 is unverified. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
 
 The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. By default skinned meshes export as static geometry with the scene pose baked where supported. Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
 

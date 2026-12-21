@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.7 · Euler rotations and Unity 2019 scenes
+
+- Generic clips now apply ZXY Euler rotations in playback and Blender Actions, including FBX export. Global ranks filtered clips by bone coverage, warns on incomplete matches and lists indexed controllers referencing each clip. Shared bone names alone cannot confirm the intended character.
+- Experimental Unity 2019.1–2019.4 support for unpacked scenes and Global assets covers renderer offsets, materials, lights and 32-bit mesh and texture streaming offsets. Tested on synthetic data only. Final Hours and Downward Fall remain unverified.
+- В просмотре и экспорте Generic-клипов учитываются углы Эйлера ZXY. В Global выше идут клипы с большим числом совпавших костей. В карточке видны связанные контроллеры и предупреждение о неполном совпадении. Общие имена костей могут встречаться у разных персонажей.
+- Добавлено экспериментальное чтение распакованных сцен Unity 2019.1–2019.4. Учтены отличия рендереров, материалов, света и потоковых данных мешей и текстур. Проверено на тестовых данных. Final Hours и Downward Fall пока не проверены.
+
 ## 1.6.0-preview.6 · Character matching
 
 - Inspector → Animations opens Global for the selected character. Compatibility uses the largest connected skin and its ancestor bones. Tiles show the share of matched bones. Filter by indexed Animator Controller references or include potentially incompatible clips.

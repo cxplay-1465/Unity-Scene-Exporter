@@ -69,7 +69,7 @@ public partial class MainWindow
             uint type=r.ReadUInt32();
             stream.Position+=4;
             if(type==95) return [];
-            if(type==4 && attr is 1 or 2 or 3) tracks.Add((path,attr));
+            if(type==4 && attr is 1 or 2 or 3 or 4) tracks.Add((path,attr));
         }
         return tracks.ToArray();
     }
@@ -89,7 +89,7 @@ public partial class MainWindow
                 if(paths.TryGetValue(path,out var bone) && bone!=null)
                 {
                     found.Add(bone);
-                    rotation|=attr==2;
+                    rotation|=attr is 2 or 4;
                 }
             return (found.Count,rotation);
         }

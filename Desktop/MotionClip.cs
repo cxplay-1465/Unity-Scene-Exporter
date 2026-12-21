@@ -40,7 +40,7 @@ internal sealed class MotionClip
             int type=r.ReadInt32();
             s.Position+=4;
             if(type==95 || (type==4 && attr is <1 or >4)) throw new NotSupportedException();
-            if(type==4 && attr<=3) tracks.Add(new(path,attr,channels));
+            if(type==4) tracks.Add(new(path,attr,channels));
             channels+=type!=4?1:attr==2?4:3;
         }
         s.Position=start+1328;
@@ -111,7 +111,7 @@ internal sealed class MotionClip
         sealed class Joint(Node node)
         {
             public Node Bone=node;
-            public int P=-1,Q=-1,S=-1;
+            public int P=-1,Q=-1,E=-1,S=-1;
             public Matrix4x4 Base,World;
             public Joint? Parent;
         }
@@ -147,6 +147,7 @@ internal sealed class MotionClip
                 {
                     if(t.Attribute==1) j.P=t.First;
                     if(t.Attribute==2) j.Q=t.First;
+                    if(t.Attribute==4) j.E=t.First;
                     if(t.Attribute==3) j.S=t.First;
                 }
             matrices=new Matrix4x4[skin.Length];
@@ -164,6 +165,13 @@ internal sealed class MotionClip
             {
                 var b=j.Bone;
                 var q=j.Q<0?b.Rotation:new Quaternion(V(j.Q),clip.Sample(j.Q+3,t));
+                if(j.E>=0 && j.Q<0)
+                {
+                    // Unity applies Euler rotations around Z, X, then Y.
+                    var degrees=V(j.E);
+                    const float rad=MathF.PI/180;
+                    q=Quaternion.CreateFromYawPitchRoll(degrees.Y*rad,degrees.X*rad,degrees.Z*rad);
+                }
                 var local=Local(j.P<0?b.Position:V(j.P),q.LengthSquared()>1e-10f?Quaternion.Normalize(q):b.Rotation,j.S<0?b.Scale:V(j.S));
                 j.World=local*(j.Parent?.World??j.Base);
                 if(!float.IsFinite(j.World.Translation.LengthSquared())) throw new InvalidDataException();

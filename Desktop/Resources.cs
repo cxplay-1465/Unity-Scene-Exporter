@@ -139,17 +139,20 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
     {
         t.BaseStream.Position += asset.Unity6 ? 4 : 8;
         int width=t.ReadInt32(), height=t.ReadInt32();
-        t.BaseStream.Position += 8;
+        t.BaseStream.Position += asset.Unity2019 ? 4 : 8;
         int format=t.ReadInt32();
-        t.BaseStream.Position += 60;
-        SkipArray(t,1);
-        Align(t);
+        t.BaseStream.Position += asset.Unity2019 ? 52 : 60;
+        if (!asset.Unity2019)
+        {
+            SkipArray(t,1);
+            Align(t);
+        }
         int size=t.ReadInt32();
         long start=entry.Start+t.BaseStream.Position;
         string path=asset.FilePath;
         if (size==0)
         {
-            start=t.ReadInt64();
+            start=asset.Unity2019 ? t.ReadUInt32() : t.ReadInt64();
             size=t.ReadInt32();
             path=Path.Combine(directory,Path.GetFileName(AssetFile.String(t)));
         }
@@ -219,10 +222,15 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
                 int count = Count(r,4096);
                 for (int i=0;i<count*n;i++) AssetFile.String(r);
             }
-            int validKeywords=Count(r,4096);
-            for(int i=0;i<validKeywords;i++)
-                surface.EmissionEnabled |= AssetFile.String(r) is "_EMISSION" or "_EMISSIVE";
-            Strings(1); // Invalid keywords do not enable shader features.
+            if(owner.Unity2019)
+                surface.EmissionEnabled=AssetFile.String(r).Split(' ').Any(k=>k is "_EMISSION" or "_EMISSIVE");
+            else
+            {
+                int validKeywords=Count(r,4096);
+                for(int i=0;i<validKeywords;i++)
+                    surface.EmissionEnabled |= AssetFile.String(r) is "_EMISSION" or "_EMISSIVE";
+                Strings(1); // Invalid keywords do not enable shader features.
+            }
             r.BaseStream.Position += 12;
             Strings(2);
             Strings(1);
@@ -245,7 +253,7 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
                 }
                 catch (Exception e) { surface.Settings.Add(slot+" · "+e.Message); }
             }
-            for (int group=0;group<3;group++)
+            for (int group=owner.Unity2019?1:0;group<3;group++)
             {
                 int count=Count(r,4096);
                 for (int i=0;i<count;i++)

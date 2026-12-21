@@ -12,12 +12,12 @@ internal enum Shading { Unlit, Lit, Scene, Wireframe, MatCap, Normals }
 internal sealed record SceneLight(LightKind Kind, bool Enabled, Vector3 Color,
     float Intensity, float Range, float Angle, float InnerAngle)
 {
-    public static SceneLight? Read(BinaryReader reader, bool unity6)
+    public static SceneLight? Read(BinaryReader reader, bool hasShape)
     {
         bool enabled = reader.ReadBoolean();
         AssetFile.Align(reader);
         var kind = (LightKind)reader.ReadInt32();
-        if (!unity6) reader.ReadInt32(); // Legacy shape
+        if (hasShape) reader.ReadInt32(); // Legacy shape
         var color = AssetFile.Vector(reader);
         reader.ReadSingle(); // Alpha
         float intensity = reader.ReadSingle();

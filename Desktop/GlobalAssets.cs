@@ -160,6 +160,7 @@ public partial class MainWindow
             (!filter || (rig!=null && (h.Compatible || IncludePartial.IsChecked==true))) &&
             (refs==null || refs.Contains((Path.GetFileName(h.File).ToUpperInvariant(),h.Id))) &&
             (Ui.MatchName(h.Name,q) || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
+        if(filter && clips) rows=rows.OrderByDescending(h=>h.Matched).ToArray();
         Results.ItemsSource=rows;
         ScheduleGlobalTiles();
         if(filter && rig==null) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
@@ -192,7 +193,7 @@ public partial class MainWindow
             }
             else
             {
-                cr.BaseStream.Position=file.Unity6?80:68;
+                cr.BaseStream.Position=file.MaterialsOffset;
                 var refs=new Reference[AssetFile.Count(cr,4096)];
                 for(int i=0;i<refs.Length;i++) refs[i]=AssetFile.Pointer(cr);
                 cr.BaseStream.Position+=4;
@@ -202,12 +203,12 @@ public partial class MainWindow
             if(mesh.Id==0) return null;
             var owner=assets.Owner(file,mesh);
             using var data=owner.Object(owner.Entries[mesh.Id]);
-            node.Geometry=SceneData.ReadMesh(data,dir,owner.Unity6);
+            node.Geometry=SceneData.ReadMesh(data,dir,owner);
             return node;
         }
         using var reader=file.Object(hit.Entry);
         if(hit.Kind=="Texture2D") return assets.ReadTexture(file,hit.Entry,reader,AssetFile.String(reader),"",Vector2.One,Vector2.Zero);
-        return new Node { Name=hit.Name,World=Matrix4x4.Identity,Geometry=SceneData.ReadMesh(reader,dir,file.Unity6) };
+        return new Node { Name=hit.Name,World=Matrix4x4.Identity,Geometry=SceneData.ReadMesh(reader,dir,file) };
     }
     async void ShowResource(object sender,SelectionChangedEventArgs e)
     {
@@ -234,7 +235,13 @@ public partial class MainWindow
                     (RigOnly.IsChecked==true && IncludePartial.IsChecked==true)))
                     Watch.Visibility=Visibility.Visible;
                 ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{group.Total}";
+                if(match.Count<group.Total)
+                    ResourceInfo.Text+=Ui.English?"\nPartial bone match. Check the controller before export.":"\nЧасть костей не совпала. Проверьте контроллер перед экспортом.";
             }
+            var key=(Path.GetFileName(hit.File).ToUpperInvariant(),hit.Id);
+            var controllers=ControllerFilter.Items.OfType<ControllerOption>()
+                .Where(c=>c.Clips?.Contains(key)==true).Select(c=>c.Label).ToArray();
+            if(controllers.Length>0) ResourceInfo.Text+="\n"+string.Join("\n",controllers);
             UpdateClipButtons();
             SaveResource.Visibility=Visibility.Visible;
             ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. Empty selection searches all compatible clips.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора ищутся все совместимые клипы.";

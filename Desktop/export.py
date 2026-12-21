@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 source, output = map(Path, sys.argv[sys.argv.index("--") + 1:])
 basis = Matrix(((1, 0, 0), (0, 0, 1), (0, 1, 0)))
@@ -178,11 +178,11 @@ def bindings(file, entry, paths, primary):
         if not width or typ == 95:
             return
         key = paths.get(path)
-        if key is not None and typ == 4 and attr in (1, 2, 3):
+        if key is not None and typ == 4 and attr in (1, 2, 3, 4):
             tracks.setdefault(key, {})[attr] = (index, width)
         index += width
     matched = primary.intersection(tracks)
-    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] for k in matched):
+    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] or 4 in tracks[k] for k in matched):
         return
     file.seek(base)
     return name, tracks, decode_curves(file.read(size), start, index)
@@ -279,7 +279,13 @@ def write_actions(rig, names, bones, scene, rest, primary):
                     t = min(last, first + step/rate)
                     xyz = list(defaults)
                     for attr,(index,width) in track.items():
-                        xyz[attr-1] = tuple(sample(index+j,t) for j in range(width))
+                        components = tuple(sample(index+j,t) for j in range(width))
+                        if attr == 4:
+                            if 2 not in track:
+                                rot = Euler(tuple(map(math.radians, components)), 'ZXY').to_quaternion()
+                                xyz[1] = (rot.x, rot.y, rot.z, rot.w)
+                        else:
+                            xyz[attr-1] = components
                     p,q,s = (left @ trs(*xyz) @ right).decompose()
                     if previous is not None and previous.dot(q)<0:
                         q.negate()

@@ -13,6 +13,8 @@ internal readonly record struct Entry(int Type, long Start, uint Size);
 internal sealed class AssetFile : IDisposable
 {
     readonly BinaryReader reader;
+    public bool Unity2019 => Version.StartsWith("2019.",StringComparison.Ordinal);
+    public int MaterialsOffset => Unity2019 ? 64 : Unity6 ? 80 : 68;
     public bool Unity6 => Version.StartsWith("6000.4.",StringComparison.Ordinal);
     public string FilePath { get; }
     public string Version { get; }
@@ -185,8 +187,8 @@ internal sealed class SceneData
     public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null,long? prefab=null)
     {
         using var file = new AssetFile(path);
-        if (!file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
-            throw new NotSupportedException($"Object layouts currently target Unity 2022.3 and 6000.4. Scene version: {file.Version}.");
+        if (!file.Unity2019 && !file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
+            throw new NotSupportedException($"Object layouts currently target Unity 2019.x, 2022.3 and 6000.4. Scene version: {file.Version}.");
         var result = new SceneData { Version = file.Version };
         using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
         var only=prefab.HasValue?new PrefabIndex(file).Tree(prefab.Value):null;
@@ -212,7 +214,7 @@ internal sealed class SceneData
                 AssetFile.Pointer(cr);
                 if (item.Type == 108)
                 {
-                    node.Light = SceneLight.Read(cr,file.Unity6);
+                    node.Light = SceneLight.Read(cr, !(file.Unity6 || file.Version.StartsWith("2019.1.") || file.Version.StartsWith("2019.2.")));
                     continue;
                 }
                 if (item.Type == 33) { node.Mesh = AssetFile.Pointer(cr); continue; }
@@ -226,7 +228,7 @@ internal sealed class SceneData
                 if (item.Type is 23 or 137)
                 {
                     node.Visible=cr.ReadBoolean();
-                    cr.BaseStream.Position = file.Unity6 ? 44 : 32;
+                    cr.BaseStream.Position = file.MaterialsOffset - 36;
                     int lightIndex=cr.ReadUInt16();
                     cr.ReadUInt16();
                     node.LightST=new(cr.ReadSingle(),cr.ReadSingle(),cr.ReadSingle(),cr.ReadSingle());
@@ -236,7 +238,7 @@ internal sealed class SceneData
                         try { node.Baked=resources.Image(lightMap); }
                         catch(Exception ex) { baked[lightIndex]=null; System.Diagnostics.Debug.WriteLine(ex.Message); }
                     }
-                    cr.BaseStream.Position=file.Unity6?80:68;
+                    cr.BaseStream.Position=file.MaterialsOffset;
                     int count = AssetFile.Count(cr,4096);
                     node.Materials = new Surface[count];
                     for (int i=0;i<count;i++) node.Materials[i]=resources.Material(AssetFile.Pointer(cr));
@@ -281,7 +283,7 @@ internal sealed class SceneData
                         if (!owner.Entries.TryGetValue(node.Mesh.Id, out var entry) || entry.Type != 43)
                             throw new InvalidDataException("Missing mesh reference.");
                         using var mesh = owner.Object(entry);
-                        geo = ReadMesh(mesh, Path.GetDirectoryName(path)!,owner.Unity6);
+                        geo = ReadMesh(mesh, Path.GetDirectoryName(path)!,owner);
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
                     {
@@ -448,7 +450,7 @@ internal sealed class SceneData
         return default;
     }
 
-    internal static Geometry ReadMesh(BinaryReader r, string directory,bool unity6)
+    internal static Geometry ReadMesh(BinaryReader r, string directory,AssetFile owner)
     {
         string name = AssetFile.String(r);
         var sub = new (uint First, uint Count, int Topology, uint Base)[AssetFile.Count(r, 10000)];
@@ -529,7 +531,7 @@ internal sealed class SceneData
             AssetFile.Align(r);
             return AttachShapes(Compressed(r,name,sub));
         }
-        if (data.Length == 0 && vertices > 0) data = ReadStream(r, directory,unity6);
+        if (data.Length == 0 && vertices > 0) data = ReadStream(r, directory,owner);
         if (vertices == 0 || channelCount == 0 || channels[0].Dim < 3 || index.Length == 0 || data.Length == 0)
             throw new NotSupportedException($"Mesh {name} has unsupported geometry ({vertices} vertices, {channelCount} channels, {index.Length} index bytes).");
         int[] streamStart = new int[stride.Length];
@@ -654,21 +656,22 @@ internal sealed class SceneData
         return new Geometry(name,positions,coords,parts.ToArray());
     }
 
-    static byte[] ReadStream(BinaryReader r, string directory,bool unity6)
+    static byte[] ReadStream(BinaryReader r, string directory,AssetFile owner)
     {
         // Unity 6000.4 appends LOD metadata after StreamingInfo.
         long end = r.BaseStream.Length;
-        long minimum = Math.Max(12, r.BaseStream.Position);
+        int header = owner.Unity2019 ? 8 : 12;
+        long minimum = Math.Max(header, r.BaseStream.Position);
         for (long position = (end - 4) & ~3L; position >= minimum; position -= 4)
         {
             r.BaseStream.Position = position;
             int length = r.ReadInt32();
             long tail=end-((position+4+length+3)&~3L);
-            if (length<=4 || length>512 || tail<0 || (!unity6 && tail!=0)) continue;
+            if (length<=4 || length>512 || tail<0 || (!owner.Unity6 && tail!=0)) continue;
             string name = Path.GetFileName(Encoding.UTF8.GetString(r.ReadBytes(length)).Replace('\\', '/'));
             if (!name.EndsWith(".resS", StringComparison.OrdinalIgnoreCase)) continue;
-            r.BaseStream.Position = position - 12;
-            ulong offset = r.ReadUInt64();
+            r.BaseStream.Position = position - header;
+            ulong offset = owner.Unity2019 ? r.ReadUInt32() : r.ReadUInt64();
             uint size = r.ReadUInt32();
             string path = Path.Combine(directory, name);
             if (size == 0 || size > 256 * 1024 * 1024 || !File.Exists(path)) continue;
