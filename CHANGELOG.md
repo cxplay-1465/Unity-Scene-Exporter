@@ -1,5 +1,14 @@
 # Development
 
+## 1.6.0-preview.12 · Skinning and clip diagnostics
+
+- Keep intermediate transforms between weighted joints of a skin even when helpers have no standard bone prefix. Stop at Animator boundaries. The viewport and exporter share the resulting hierarchy.
+- Skin imported normals in the scene pose and at playback time. Meshes without normals keep geometric shading. Solo mode skips updates for excluded parts and resynchronizes them when switched off while paused.
+- The clip inspector reports membership when a nonempty native controller list was resolved. A matching skeleton alone does not guarantee a compatible pose. Tested Run and Attack_V1_New on Player_Audrey, including BLEND and FBX readback in Blender 5.3.1.
+- Просмотрщик и экспортёр сохраняют промежуточные узлы между костями одного меша даже без стандартных префиксов. Поиск останавливается на границе Animator.
+- Нормали меша следуют за костями при просмотре позы и анимации. Если исходных нормалей нет, используется геометрия граней. В режиме «Только риг» исключённые части пропускаются и синхронизируются при отключении режима даже на паузе.
+- В сведениях о клипе видно, входит ли он в найденный список клипов контроллера персонажа. Проверены Run и Attack_V1_New у Player_Audrey, включая повторное открытие BLEND и FBX в Blender 5.3.1.
+
 ## 1.6.0-preview.11 · Workspace and Content Drawer
 
 - The viewport now shares one adjustable right column with the Outliner and Details stacked vertically. Drag the dividers to resize the panels or detach either panel. Rig and animation options are grouped in Details.

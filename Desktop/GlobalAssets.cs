@@ -55,7 +55,7 @@ public partial class MainWindow
         ClipReset.Visibility=chosenClips.Count==0?Visibility.Collapsed:Visibility.Visible;
         ClipReset.Content=(Ui.English?"Clear clip filter":"Сбросить выбор клипов")+$" ({chosenClips.Count})";
         ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.Contains(SourceFor(h))).Select(h=>h.Name));
-        ClipSummary.Text=chosenClips.Count==0?"":(Ui.English?"Global · selected clips":"Global · выбрано клипов")+$" · {chosenClips.Count}";
+        ClipSummary.Text=chosenClips.Count==0?"":(Ui.English?"Game library · selected clips":"Вся игра · выбрано клипов")+$" · {chosenClips.Count}";
         if(Results.SelectedItem is Hit {Kind:"AnimationClip"} hit)
             SaveResource.Content=chosenClips.Contains(SourceFor(hit))?
                 (Ui.English?"Remove from selection":"Убрать из выбранных"):
@@ -238,6 +238,13 @@ public partial class MainWindow
                     (RigOnly.IsChecked==true && IncludePartial.IsChecked==true)))
                     Watch.Visibility=Visibility.Visible;
                 ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{total}";
+                if(group.Main.NativeClips is { Length: >0 } native)
+                {
+                    bool linked=native.Contains(Path.GetFileName(hit.File).ToUpperInvariant()+"#"+hit.Id);
+                    ResourceInfo.Text+=linked
+                        ? (Ui.English?"\nReferenced by this rig's controller.":"\nКлип найден в контроллере этого рига.")
+                        : (Ui.English?"\nOutside this rig's controller. Even a full bone match can produce a distorted pose.":"\nКлипа нет в контроллере этого рига. Даже при совпадении всех костей поза может исказиться.");
+                }
                 if(match.Count<total)
                     ResourceInfo.Text+=Ui.English?"\nPartial bone match. Check the controller before export.":"\nЧасть костей не совпала. Проверьте контроллер перед экспортом.";
             }

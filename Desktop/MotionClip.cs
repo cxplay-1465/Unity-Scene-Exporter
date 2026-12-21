@@ -153,7 +153,8 @@ internal sealed class MotionClip
         readonly MotionClip clip;
         readonly Node owner;
         readonly Geometry mesh;
-        public readonly Vector3[] Positions;
+        readonly Matrix4x4[] normalMatrices;
+        public readonly Vector3[] Positions,Normals;
         public readonly Vector3[] Lines;
         public Pose(MotionClip motion,Node n,Dictionary<uint,Node?> paths)
         {
@@ -189,6 +190,8 @@ internal sealed class MotionClip
                 }
             matrices=new Matrix4x4[skin.Length];
             Positions=new Vector3[mesh.Vertices.Length];
+            Normals=mesh.Normals.Length==Positions.Length?new Vector3[Positions.Length]:[];
+            normalMatrices=Normals.Length>0?new Matrix4x4[skin.Length]:[];
             Lines=new Vector3[2*joints.Count(j=>j.Parent!=null)];
         }
         static Matrix4x4 Local(Vector3 p,Quaternion q,Vector3 s)=>
@@ -219,18 +222,7 @@ internal sealed class MotionClip
                 }
             }
             for(int i=0;i<skin.Length;i++) matrices[i]=Matrix4x4.Transpose(mesh.Bind[i])*skin[i].World;
-            for(int i=0;i<Positions.Length;i++)
-            {
-                Vector3 v=default;
-                float sum=0;
-                foreach(var (bone,weight) in mesh.Influences[i])
-                    if((uint)bone<matrices.Length && weight>0)
-                    {
-                        v+=Vector3.Transform(mesh.Vertices[i],matrices[bone])*weight;
-                        sum+=weight;
-                    }
-                Positions[i]=sum>0?v/sum:Vector3.Transform(mesh.Vertices[i],owner.World);
-            }
+            mesh.Skin(matrices,owner.World,Positions,Normals,normalMatrices);
         }
     }
 }

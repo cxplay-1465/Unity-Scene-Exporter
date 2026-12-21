@@ -179,6 +179,34 @@ internal sealed record Geometry(string Name, Vector3[] Vertices, Vector2[] UV, i
     public Vector2[] UV2=[];
     public Matrix4x4[] Bind = [];
     public (int Bone,float Weight)[][] Influences = [];
+
+    // The scene pose and the player use the same skinning math in different spaces.
+    public void Skin(Matrix4x4[] matrices,Matrix4x4 fallback,Vector3[] positions,Vector3[] normals,Matrix4x4[] normalMatrices)
+    {
+        bool smooth=normals.Length!=0;
+        static Matrix4x4 InverseTranspose(Matrix4x4 m)=>
+            Matrix4x4.Invert(m,out var inverse)?Matrix4x4.Transpose(inverse):default;
+        var fallbackNormal=smooth?InverseTranspose(fallback):default;
+        if(smooth)
+            for(int i=0;i<matrices.Length;i++) normalMatrices[i]=InverseTranspose(matrices[i]);
+        for(int i=0;i<Vertices.Length;i++)
+        {
+            Vector3 p=default,n=default;
+            float total=0;
+            foreach(var (bone,weight) in Influences[i])
+            {
+                if((uint)bone>=matrices.Length || !(weight>0)) continue;
+                p+=Vector3.Transform(Vertices[i],matrices[bone])*weight;
+                if(smooth) n+=Vector3.TransformNormal(Normals[i],normalMatrices[bone])*weight;
+                total+=weight;
+            }
+            positions[i]=total>0?p/total:Vector3.Transform(Vertices[i],fallback);
+            if(!smooth) continue;
+            if(total==0) n=Vector3.TransformNormal(Normals[i],fallbackNormal);
+            float length=n.LengthSquared();
+            normals[i]=length>1e-16f && float.IsFinite(length)?n/MathF.Sqrt(length):default;
+        }
+    }
 }
 
 internal sealed class SceneData
@@ -187,6 +215,30 @@ internal sealed class SceneData
     public string Version = "";
     public int Meshes, MeshErrors;
     public string FirstMeshError = "";
+
+    // Only bridge gaps between two bones from the same skin. Never walk into
+    // the containing prefab or turn the common parent of separate rigs into a bone.
+    internal static void ConnectJoints(Node[] skin,Dictionary<long,Node> transforms,Func<Node,bool> animator)
+    {
+        var anchors=skin.ToHashSet();
+        var gap=new List<Node>();
+        foreach(var start in skin)
+        {
+            gap.Clear();
+            var node=start;
+            while(gap.Count<256 && !animator(node) && transforms.TryGetValue(node.Parent,out var parent))
+            {
+                if(anchors.Contains(parent))
+                {
+                    if(parent!=start) foreach(var link in gap) link.IsBone=true;
+                    break;
+                }
+                if(animator(parent) || gap.Contains(parent)) break;
+                gap.Add(parent);
+                node=parent;
+            }
+        }
+    }
 
     public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null,long? prefab=null)
     {
@@ -404,17 +456,8 @@ internal sealed class SceneData
                 matrices[i]=transforms.TryGetValue(node.Bones[i],out var bone)
                     ? Matrix4x4.Transpose(g.Bind[i])*bone.World*inverse : Matrix4x4.Identity;
             var vertices=new Vector3[g.Vertices.Length];
-            for (int i=0;i<vertices.Length;i++)
-            {
-                float sum=0;
-                foreach (var (index,weight) in g.Influences[i])
-                {
-                    if (index<0 || index>=matrices.Length || weight<=0) continue;
-                    vertices[i]+=Vector3.Transform(g.Vertices[i],matrices[index])*weight;
-                    sum+=weight;
-                }
-                vertices[i]=sum>0?vertices[i]/sum:g.Vertices[i];
-            }
+            var normals=g.Normals.Length==vertices.Length?new Vector3[vertices.Length]:[];
+            g.Skin(matrices,Matrix4x4.Identity,vertices,normals,normals.Length>0?new Matrix4x4[matrices.Length]:[]);
             // Bake displacement vectors in the same pose as the base mesh, without translation.
             MorphDelta PoseDelta(MorphDelta d)
             {
@@ -429,12 +472,14 @@ internal sealed class SceneData
                 return sum>0?new(d.Index,offset/sum):d;
             }
             node.BindGeometry=g;
-            node.Geometry=g with {Vertices=vertices,Normals=[],
+            node.Geometry=g with {Vertices=vertices,Normals=normals,
                 Shapes=g.Shapes.Select(s=>s with {Deltas=s.Deltas.Select(PoseDelta).ToArray()}).ToArray()};
             node.Posed=true;
             if (node.Bones.Any(id=>!transforms.ContainsKey(id))) continue;
             node.Skeleton=node.Bones.Select(id=>transforms[id]).ToArray();
         }
+        foreach(var mesh in nodes.Values.Where(n=>n.Skeleton.Length>0))
+            ConnectJoints(mesh.Skeleton,transforms,animatorControllers.ContainsKey);
         foreach(var joint in nodes.Values.Where(n=>n.IsBone))
             if(transforms.TryGetValue(joint.Parent,out var parent) && parent.IsBone)
                 joint.BoneParent=parent;

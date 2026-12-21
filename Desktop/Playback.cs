@@ -51,6 +51,7 @@ internal sealed partial class SceneView
         MakeCurrent();
         foreach(var (owner,preview) in animated)
         {
+            if(OutsideMotion(owner)) continue;
             preview.Pose.Update(t);
             var vertices=preview.Current;
             for(int i=0;i<preview.Indices.Length;i++)
@@ -59,6 +60,11 @@ internal sealed partial class SceneView
                 vertices[i*12]=p.X;
                 vertices[i*12+1]=p.Y;
                 vertices[i*12+2]=p.Z;
+                if(preview.Pose.Normals.Length==0) continue;
+                var normal=preview.Pose.Normals[preview.Indices[i]];
+                vertices[i*12+9]=normal.X;
+                vertices[i*12+10]=normal.Y;
+                vertices[i*12+11]=normal.Z;
             }
             UploadMotion(owner,vertices);
         }
@@ -208,7 +214,11 @@ public partial class MainWindow
         catch(Exception ex) { StopMotion(); Status.Text=ex.Message; }
     }
     void Scrub(object sender,RoutedPropertyChangedEventArgs<double> e)=>ShowTime(e.NewValue);
-    void ToggleSolo(object sender,RoutedEventArgs e)=>View.SoloMotion(SoloToggle.IsChecked==true,selected);
+    void ToggleSolo(object sender,RoutedEventArgs e)
+    {
+        View.SoloMotion(SoloToggle.IsChecked==true,selected);
+        if(motion!=null) ShowTime(SeekBar.Value);
+    }
     void ToggleBones(object sender,RoutedEventArgs e)
     {
         View.ShowBones=BonesToggle.IsChecked==true;
