@@ -55,13 +55,13 @@ internal static class Exporter
             output=Path.Combine(directory,name+"_"+i);
         var temp=Directory.CreateTempSubdirectory("UnityExport");
         var store=new TextureStore(textureRoot??Path.Combine(directory,"Exports"));
-        var textures=new Dictionary<(string,long),string>();
-        string Texture(Map? map)
+        var textures=new Dictionary<(string,long,bool),string>();
+        string Texture(Map? map,bool opaque)
         {
             if (!maps || map==null) return "";
-            var key=(map.Path,map.Start);
+            var key=(map.Path,map.Start,opaque);
             if (textures.TryGetValue(key,out var path)) return path;
-            return textures[key]=store.Save(map,unreal?.Prefixes==true);
+            return textures[key]=store.Save(map,unreal?.Prefixes==true,opaque);
         }
 
         var nodes=new List<object>();
@@ -106,7 +106,7 @@ internal static class Exporter
                 vertices=vertices.Select(v=>Vector3.Transform(v,inverse)).ToArray();
             var parts=Parts(n).Select(i=>{
                 var m=n.Materials.ElementAtOrDefault(i-n.FirstPart);
-                return new {indices=g!.Parts[i],name=m?.Name??"Default",texture=Texture(m?.Base),
+                return new {indices=g!.Parts[i],name=m?.Name??"Default",texture=Texture(m?.Base,m?.IgnoreAlpha==true),ignoreAlpha=m?.IgnoreAlpha==true,
                     scale=m?.Base?.Scale??Vector2.One,offset=m?.Base?.Offset??Vector2.Zero,
                     color=new {r=1,g=1,b=1,a=1}};
             }).ToArray();

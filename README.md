@@ -56,6 +56,10 @@ Enable **Show potentially incompatible clips** to try a partial match. Explicitl
 
 Details → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations and Animator transitions are unsupported. Export one character at a time for FBX.
 
+**Statistics** in the status bar counts all loaded objects, including hidden ones. Choose a level to narrow the report. In **Scene assets → Meshes**, switch to **All instances** to search by hierarchy path or object ID (e.g. `#7079`). Hover over a tile for its path.
+
+If a texture uses alpha for other data and the mesh looks transparent, enable **Ignore texture alpha** under the material in Details. This affects all objects sharing the material in the current preview and subsequent exports. The exporter saves an opaque PNG copy and keeps the original texture intact.
+
 ## Compatibility
 
 Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Experimental Unity 2019.1–2019.4 scene support was tested on synthetic fixtures and Bendy Final Hours Demo (2019.4.17f1). All three demo scenes loaded. Ch02 was also verified in Blender via BLEND and FBX. Animation decoding for 2019 is unverified. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
@@ -77,6 +81,11 @@ For a scene summary without opening the window, run `dotnet dist/UnitySceneExpor
 For bug reports, include the viewer version, Unity build version, level number, steps to reproduce and the status message. Please omit game files and personal paths.
 
 ## Русская инструкция
+
+Кнопка **Статистика** внизу окна показывает данные всех открытых уровней или выбранного уровня, включая скрытые объекты. В разделе **Ресурсы сцены → Меши** выберите **Все экземпляры** для поиска по пути или ID объекта, например `#7079`. Наведите курсор на плитку, чтобы увидеть путь.
+
+Если текстура хранит в альфа-канале другие данные и модель просвечивает, включите **Игнорировать альфа-канал** в свойствах материала. Настройка действует на все объекты с этим материалом в текущем просмотре и при последующем экспорте. Для экспорта создаётся непрозрачная копия PNG. Исходная текстура сохраняется без изменений.
+
 
 Для больших карт выберите в настройках размер текстур сцены 512 или 256 px. Откройте уровень без «Добавить к сцене», затем добавьте остальные. По умолчанию используется 1024 px. Размер зависит от доступных mip-уровней. На экспорт текстур настройка не влияет. Выберите корень уровня в дереве, чтобы увидеть оценку памяти текстур всех уровней или нажать **Выгрузить уровень**. Задания в очереди могут удерживать исходные данные в памяти.
 

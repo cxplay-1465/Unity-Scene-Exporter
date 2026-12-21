@@ -1,5 +1,17 @@
 # Development
 
+## 1.7.0-preview.2 · Scene statistics and mesh instances
+
+- Select a level or all loaded levels and copy counts of objects, meshes, vertices, triangles, materials, textures, lights, audio clips and mesh errors. Compare unique geometry with all instances.
+- Switch between unique meshes and individual objects without clearing search. Find a placement by path or #ID and jump to that exact instance.
+- Optionally ignore texture alpha per shared material in the viewport and new Blender/FBX exports. Existing exports and texture files remain unchanged.
+
+## 1.7.0-preview.2 · Статистика сцен и экземпляры мешей
+
+- Для одного уровня или всех открытых сцен доступен отчёт с копированием. Вершины и треугольники подсчитываются отдельно для уникальной геометрии и всех экземпляров. Отображается число ошибок загрузки мешей.
+- В каталоге мешей можно переключаться между уникальными моделями и экземплярами с сохранением поиска. Доступны поиск по пути и #ID и переход к конкретному объекту.
+- В свойствах общего материала можно отключить альфа-канал для просмотра и нового экспорта в Blender и FBX. Старые файлы и текстуры не меняются.
+
 ## 1.7.0-preview.1 · Multi-level memory usage
 
 - Share source geometry, textured materials and decoded scene previews across added levels. Keep per-instance poses and static batch slices separate. Reuse identical preview pixels without merging export sources.

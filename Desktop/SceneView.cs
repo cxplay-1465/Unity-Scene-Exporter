@@ -46,6 +46,7 @@ internal sealed partial class SceneView : GLControl
         uniform int lightCount;
         uniform vec4 lights[24];
         uniform float exposure;
+        uniform bool ignoreAlpha;
 
         vec3 illumination(vec3 normal,vec3 view,float power,out vec3 shine) {
             shine=vec3(0);
@@ -138,6 +139,7 @@ internal sealed partial class SceneView : GLControl
         void main() {
             if(pick==-2) { color=vec4(0.15,0.96,1.0,1.0); return; }
             vec4 base=texture(diffuse,tex);
+            if(ignoreAlpha) base.a=1.0;
             if(base.a<0.03) discard;
             if(pick>0) {
                 color=vec4(vec3(pick&255,(pick>>8)&255,(pick>>16)&255)/255.0,1.0);
@@ -172,6 +174,7 @@ internal sealed partial class SceneView : GLControl
     sealed record Part(Node Owner,int Start,int Count,int Texture,Vector3 Center,float Radius)
     {
         public int ArrayId,BakedId;
+        public Surface? Source;
         public Detail? Material;
         public float Depth;
         public readonly bool Mirrored = Owner.World.GetDeterminant() < 0;
@@ -188,7 +191,7 @@ internal sealed partial class SceneView : GLControl
     internal Node? PreviewNode,Selection;
     readonly HashSet<Node> hidden=new();
     HashSet<Node>? isolated;
-    int program,vao,vbo,ebo,white,matrixLocation,pickLocation,lightLocation;
+    int program,vao,vbo,ebo,white,matrixLocation,pickLocation,lightLocation,opaqueLocation;
     int countLocation,lightsLocation,exposureLocation;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Shading Mode { get; set; }
@@ -257,6 +260,7 @@ internal sealed partial class SceneView : GLControl
         if(ok==0) throw new InvalidOperationException(GL.GetProgramInfoLog(program));
         matrixLocation=GL.GetUniformLocation(program,"viewProjection");
         pickLocation=GL.GetUniformLocation(program,"pick");
+        opaqueLocation=GL.GetUniformLocation(program,"ignoreAlpha");
         fogLocation=GL.GetUniformLocation(program,"fog");
         axesLocation=GL.GetUniformLocation(program,"viewAxes");
         InitFiltering();
@@ -409,6 +413,7 @@ internal sealed partial class SceneView : GLControl
                 {
                     if(!details.TryGetValue(surface,out var detail)) details[surface]=detail=MakeDetail(surface);
                     part.Material=detail;
+                    part.Source=surface;
                 }
                 if(node.Baked!=null) part.BakedId=Texture(node.Baked);
                 part.ArrayId=vao;
@@ -526,10 +531,17 @@ internal sealed partial class SceneView : GLControl
             return z+part.Radius>0 && MathF.Abs(Vector3.Dot(right,v))<=z*tx+part.Radius*sx
                 && MathF.Abs(Vector3.Dot(up,v))<=z*ty+part.Radius*sy;
         }
-        bool highlight=false;
+        bool highlight=false,opaque=false;
+        GL.Uniform1(opaqueLocation,0);
         Part? previous=null;
         void Submit(Part part)
         {
+            bool forceOpaque=part.Source?.IgnoreAlpha==true;
+            if(opaque!=forceOpaque)
+            {
+                opaque=forceOpaque;
+                GL.Uniform1(opaqueLocation,opaque?1:0);
+            }
             if((CullBackFaces || Mode==Shading.Normals) && mirrored!=part.Mirrored)
             {
                 mirrored=part.Mirrored;
@@ -564,7 +576,11 @@ internal sealed partial class SceneView : GLControl
         }
         foreach(var part in solid) if(Visible(part)) Submit(part);
         sorted.Clear();
-        foreach(var part in alpha) if(Visible(part)) sorted.Add(part);
+        foreach(var part in alpha) if(Visible(part))
+        {
+            if(part.Source?.IgnoreAlpha==true) Submit(part);
+            else sorted.Add(part);
+        }
         sorted.Sort((a,b)=>b.Depth.CompareTo(a.Depth));
         if(!picking)
         {

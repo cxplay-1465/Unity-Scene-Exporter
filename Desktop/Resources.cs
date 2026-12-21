@@ -15,7 +15,7 @@ internal record Clip(string Name, string Path, long Offset, long Size);
 internal record Map(string Slot, string Name, int Width, int Height, int Format, Vector2 Scale, Vector2 Offset,
     string Path, long Start, int Size)
 {
-    public BitmapSource Decode(bool preview,SceneCache? cache=null)
+    public BitmapSource Decode(bool preview,SceneCache? cache=null,bool opaque=false)
     {
         int w = Width, h = Height;
         long start = Start;
@@ -78,6 +78,8 @@ internal record Map(string Slot, string Name, int Width, int Height, int Format,
                     for (int i=0;i<raw.Length;i+=4) (raw[i],raw[i+2])=(raw[i+2],raw[i]);
                 break;
         }
+        // FBX importers can infer transparency from the image even without an alpha link.
+        if(opaque) for(int i=3;i<bgra.Length;i+=4) bgra[i]=255;
         // Flip in place before freezing. A TransformedBitmap also retains its source.
         int stride=w*4;
         var row=new byte[stride];
@@ -110,7 +112,7 @@ internal class Surface
     public List<string> Settings = new();
     public Map? Base => Maps.FirstOrDefault(m=>m.Slot is "_BaseMap" or "_MainTex" or "_BaseColorMap") ?? Maps.FirstOrDefault();
     public BitmapSource? Preview;
-    public bool Transparent;
+    public bool Transparent, IgnoreAlpha;
     public Dictionary<string,float> Scalars=new();
     public Dictionary<string,Vector3> Colors=new();
     public bool EmissionEnabled;

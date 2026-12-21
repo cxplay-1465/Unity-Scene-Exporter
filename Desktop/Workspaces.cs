@@ -247,7 +247,7 @@ public partial class MainWindow
     }
     void FindAsset(Node n,int index,object? resource)
     {
-        var match=catalogs[index].FirstOrDefault(a=>index==1?a.Owner.Geometry==n.Geometry:
+        var match=CatalogRows(index).FirstOrDefault(a=>index==1?(MeshMode.SelectedIndex==1?a.Owner==n:a.Owner.Geometry==n.Geometry):
             resource is Map m && a.Resource is Map other?m.Path==other.Path && m.Start==other.Start:a.Resource==resource);
         if(match==null) { Status.Text=(Ui.English?"Asset not found":"Ресурс не найден"); return; }
         Go("Assets");

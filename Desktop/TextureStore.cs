@@ -10,15 +10,15 @@ internal sealed class TextureStore(string directory)
 {
     Dictionary<long,List<string>>? byLength;
     // Match by actual PNG bytes even if an earlier export used a different asset name.
-    public string Save(Map map, bool prefix=false)
+    public string Save(Map map, bool prefix=false,bool opaque=false)
     {
         using var buffer=new MemoryStream();
         var encoder=new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(map.Decode(false)));
+        encoder.Frames.Add(BitmapFrame.Create(map.Decode(false,opaque:opaque)));
         encoder.Save(buffer);
         var bytes=buffer.ToArray();
         Directory.CreateDirectory(directory);
-        string name=(prefix && !map.Name.StartsWith("T_")?"T_":"")+Exporter.Safe(map.Name);
+        string name=(prefix && !map.Name.StartsWith("T_")?"T_":"")+Exporter.Safe(map.Name)+(opaque?"_Opaque":"");
         var dir=new DirectoryInfo(directory);
         string temp=Path.Combine(directory,Guid.NewGuid()+".tmp");
         try

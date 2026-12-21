@@ -314,7 +314,7 @@ public partial class MainWindow : Window
             sceneCache.Retain(scene?.Roots??[]);
             Status.Text=ex.Message;
         }
-        finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
+        finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; StatsButton.IsEnabled=levelInfo.Count>0; }
     }
 
     sealed class AssetRow(string name,Node owner,object? resource=null):System.ComponentModel.INotifyPropertyChanged
@@ -322,27 +322,49 @@ public partial class MainWindow : Window
         public string Name { get; }=name;
         public Node Owner { get; }=owner;
         public object? Resource { get; }=resource;
-        public string Display=>Ui.Display(Name);
+        public string? PlacementPath { get; init; }
+        public string Display=>Ui.Display(PlacementPath==null?Name:Owner.Name);
+        public string TileHint=>PlacementPath==null?Display:$"{Name}\n{PlacementPath}  #{Owner.Id}";
         public ImageSource? Thumb {get;set;}
         public string Symbol=>Resource switch { Clip _=>"♫",SceneLight=>"☼",_=>"" };
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public void SetImage(ImageSource? value) { Thumb=value; PropertyChanged?.Invoke(this,new(nameof(Thumb))); }
         public int Triangles=>Owner.Geometry?.Parts.Sum(p=>p.Length/3)??0;
         public long Size=>Resource switch { Map map=>map.Size,Clip c=>c.Size,Surface m=>m.Maps.Sum(t=>(long)t.Size),_=>Owner.Geometry?.Vertices.Length??0 };
-        public string Info=>Resource switch { Map m=>(Ui.English?$"{m.Width} × {m.Height} · {Size/1024:N0} KB":$"{m.Width} × {m.Height} · {Size/1024:N0} КБ"),Clip _=>(Ui.English?$"{Size/1024:N0} KB":$"{Size/1024:N0} КБ"), Surface m=>(Ui.English?$"Maps {m.Maps.Count}":$"Карт {m.Maps.Count}"), SceneLight=>Owner.Name,_=>(Ui.English?$"{Triangles:N0} tris":$"{Triangles:N0} треуг.") };
+        public string Info=>PlacementPath!=null?$"#{Owner.Id} · {Name}":Resource switch { Map m=>(Ui.English?$"{m.Width} × {m.Height} · {Size/1024:N0} KB":$"{m.Width} × {m.Height} · {Size/1024:N0} КБ"),Clip _=>(Ui.English?$"{Size/1024:N0} KB":$"{Size/1024:N0} КБ"), Surface m=>(Ui.English?$"Maps {m.Maps.Count}":$"Карт {m.Maps.Count}"), SceneLight=>Owner.Name,_=>(Ui.English?$"{Triangles:N0} tris":$"{Triangles:N0} треуг.") };
         public override string ToString()=>Name;
     }
     readonly List<AssetRow>[] catalogs=[[],[],[],[],[],[]];
+    readonly List<AssetRow> placements=[];
+    IEnumerable<AssetRow> CatalogRows(int index)=>index==1 && MeshMode.SelectedIndex==1 ? placements : catalogs[index];
+
+    void ChangeMeshMode(object sender,SelectionChangedEventArgs e)
+    {
+        if(Assets==null || Catalog.SelectedIndex!=1) return;
+        var previous=Assets.SelectedItems.Cast<AssetRow>().Select(a=>a.Owner).ToHashSet();
+        Filter(this,null);
+        if(previous.Count==0) return;
+        var geometry=previous.Select(n=>n.Geometry).ToHashSet();
+        var matches=Assets.Items.Cast<AssetRow>().Where(a=>MeshMode.SelectedIndex==1?
+            previous.Contains(a.Owner):geometry.Contains(a.Owner.Geometry)).ToList();
+        foreach(var row in matches) Assets.SelectedItems.Add(row);
+        if(matches.Count>0) Assets.ScrollIntoView(matches[0]);
+    }
 
     void IndexAssets()
     {
         ClearTiles();
+        placements.Clear();
+        StatsButton.IsEnabled=levelInfo.Count>0;
         foreach(var list in catalogs) list.Clear();
         var seen=new HashSet<object>();
         foreach(var node in parents.Keys)
         {
-            if(node.Geometry is Geometry g && seen.Add(g))
-                catalogs[1].Add(new AssetRow(g.Name,node));
+            if(node.Geometry is Geometry g)
+            {
+                if(seen.Add(g)) catalogs[1].Add(new AssetRow(g.Name,node));
+                placements.Add(new AssetRow(g.Name,node){PlacementPath=NodePath(node)});
+            }
             if(node.Light is SceneLight lamp) catalogs[5].Add(new AssetRow($"{lamp.Kind} · {node.Name}",node,lamp));
             if(node.Audio is Clip clip && seen.Add(clip))
                 catalogs[4].Add(new AssetRow(clip.Name,node,clip));
@@ -354,6 +376,7 @@ public partial class MainWindow : Window
                     if(seen.Add((map.Path,map.Start))) catalogs[3].Add(new AssetRow(map.Name,node,map));
             }
         }
+        placements.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.PlacementPath,b.PlacementPath));
         foreach(var list in catalogs) list.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
         SyncDrawer();
     }
@@ -381,7 +404,9 @@ public partial class MainWindow : Window
         if (scene==null) return;
         if(Catalog.SelectedIndex>0)
         {
-            var matches=catalogs[Catalog.SelectedIndex].Where(a=>MatchesRange(a) && (Stars.IsChecked!=true || stars.Contains(StarKey(a))) && Ui.MatchName(a.Name,Search.Text));
+            MeshMode.Visibility=Catalog.SelectedIndex==1?Visibility.Visible:Visibility.Collapsed;
+            var matches=CatalogRows(Catalog.SelectedIndex).Where(a=>MatchesRange(a) && (Stars.IsChecked!=true || stars.Contains(StarKey(a))) &&
+                (Ui.MatchName(a.Name,Search.Text) || (a.PlacementPath!=null && (a.PlacementPath.Contains(Search.Text,StringComparison.OrdinalIgnoreCase) || $"#{a.Owner.Id}"==Search.Text))));
             Tiles(true);
             Assets.ItemsSource=(SortSize.IsChecked==true?matches.OrderByDescending(a=>a.Size):matches).ToArray();
             GalleryCount.Text=$"{((ComboBoxItem)Catalog.SelectedItem).Content}  ·  {Assets.Items.Count:N0}";
@@ -496,6 +521,15 @@ public partial class MainWindow : Window
         foreach (var m in node.Materials)
         {
             Section("Material"+(m.Transparent?" · Alpha":"")); Link(m.Name,2,m);
+            if(m.Base!=null)
+            {
+                var opaque=new CheckBox { Content=Ui.English?"Ignore texture alpha":"Игнорировать альфа-канал",
+                    IsChecked=m.IgnoreAlpha,Margin=new Thickness(0,5,0,3),
+                    ToolTip=Ui.English?"All uses of this material in the preview and future exports for this session."
+                        :"Для всех объектов с этим материалом в просмотре и при новом экспорте до перезагрузки сцены." };
+                opaque.Click+=(_,_)=>{ m.IgnoreAlpha=opaque.IsChecked==true; View.Invalidate(); };
+                group.Children.Add(opaque);
+            }
             if (m.Preview!=null) group.Children.Add(new Image {Source=m.Preview,Height=130,Margin=new Thickness(0,8,0,8)});
             foreach (var map in m.Maps)
             {

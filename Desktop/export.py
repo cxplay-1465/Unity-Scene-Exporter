@@ -22,7 +22,8 @@ def material_for(part):
     color = part["color"]
     rgba = tuple(color[channel] for channel in "rgba")
     path = Path(part["texture"]) if part["texture"] else None
-    key = (part["name"], rgba, path)
+    ignore_alpha = part.get("ignoreAlpha", False)
+    key = (part["name"], rgba, path, ignore_alpha)
     if key in materials:
         return materials[key]
     name = part["name"]
@@ -42,7 +43,8 @@ def material_for(part):
         texture = nodes.new("ShaderNodeTexImage")
         texture.image = images[path]
         material.node_tree.links.new(texture.outputs["Color"], shader.inputs["Base Color"])
-        material.node_tree.links.new(texture.outputs["Alpha"], shader.inputs["Alpha"])
+        if not ignore_alpha:
+            material.node_tree.links.new(texture.outputs["Alpha"], shader.inputs["Alpha"])
     return material
 
 

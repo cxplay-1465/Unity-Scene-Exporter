@@ -31,6 +31,9 @@ internal static class Ui
         resources["HomeHelp"]=English?"Scene assets lists the open levels. Game library includes prefabs, animations and other files from the game.":"«Ресурсы сцены» показывает содержимое открытых уровней. Во вкладке «Вся игра» можно найти префабы, анимации и другие ресурсы без загрузки сцены.";
         resources["EmptyHistory"]=English?"Opened games will appear here.":"Здесь появятся игры, которые вы открывали.";
         resources["Kind1"]=English?"Meshes":"Меши";
+        resources["StatsLabel"]=English?"Statistics":"Статистика";
+        resources["UniqueLabel"]=English?"Unique meshes":"Уникальные";
+        resources["InstancesLabel"]=English?"All instances":"Все экземпляры";
         resources["Kind2"]=English?"Materials":"Материалы";
         resources["Kind3"]=English?"Textures":"Текстуры";
         resources["Kind4"]=English?"Audio":"Аудио";

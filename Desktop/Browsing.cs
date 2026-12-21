@@ -62,7 +62,7 @@ public partial class MainWindow
         var entries=parents.Keys.Where(n=>n.Geometry==mesh)
             .Select(n=>new Placement($"{n.Name} #{n.Id} · {NodePath(n)}",n)).ToArray();
         Instances.ItemsSource=entries;
-        Instances.SelectedIndex=0;
+        Instances.SelectedIndex=Math.Max(0,Array.FindIndex(entries,p=>p.Node==row.Owner));
         InstanceCount.Text=(Ui.English?$"Instances · {entries.Length}":$"Экземпляры · {entries.Length}");
         InstancePanel.Visibility=Visibility.Visible;
     }
