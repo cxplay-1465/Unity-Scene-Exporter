@@ -3,9 +3,9 @@
 ## 1.6.0-preview.7 · Euler rotations and Unity 2019 scenes
 
 - Generic clips now apply ZXY Euler rotations in playback and Blender Actions, including FBX export. Global ranks filtered clips by bone coverage, warns on incomplete matches and lists indexed controllers referencing each clip. Shared bone names alone cannot confirm the intended character.
-- Experimental Unity 2019.1–2019.4 support for unpacked scenes and Global assets covers renderer offsets, materials, lights and 32-bit mesh and texture streaming offsets. Tested on synthetic data only. Final Hours and Downward Fall remain unverified.
+- Experimental Unity 2019.1–2019.4 support for unpacked scenes and Global assets covers renderer offsets, materials, lights and 32-bit mesh and texture streaming offsets. Verified Menu, Ch01 and Ch02 in Bendy Final Hours Demo (2019.4.17f1). Both BLEND and FBX retained all 103 Ch02 mesh instances. Downward Fall remains unverified.
 - В просмотре и экспорте Generic-клипов учитываются углы Эйлера ZXY. В Global выше идут клипы с большим числом совпавших костей. В карточке видны связанные контроллеры и предупреждение о неполном совпадении. Общие имена костей могут встречаться у разных персонажей.
-- Добавлено экспериментальное чтение распакованных сцен Unity 2019.1–2019.4. Учтены отличия рендереров, материалов, света и потоковых данных мешей и текстур. Проверено на тестовых данных. Final Hours и Downward Fall пока не проверены.
+- Добавлено экспериментальное чтение распакованных сцен Unity 2019.1–2019.4. Учтены отличия рендереров, материалов, света и потоковых данных мешей и текстур. Проверены Menu, Ch01 и Ch02 в Bendy Final Hours Demo (2019.4.17f1). В BLEND и FBX сохранились все 103 экземпляра мешей Ch02. Downward Fall пока не проверена.
 
 ## 1.6.0-preview.6 · Character matching
 
