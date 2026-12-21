@@ -64,13 +64,13 @@ internal sealed record Preferences
             brush.Freeze();
             window.Resources[key] = brush;
         }
-        Set("CanvasColor", "#10141B", "#EDF1F6");
-        Set("PanelColor", "#191F29", "#FAFBFC");
-        Set("BarColor", "#1B222E", "#DFE7F1");
-        Set("FieldColor", "#10151D", "#FFFFFF");
-        Set("Ink", "#E8EDF4", "#172438");
-        Set("Secondary", "#B0C4DE", "#425574");
-        Set("ControlColor", "#303B4C", "#D5E0F0");
-        Set("Divider", "#43546D", "#A9BBD2");
+        Set("CanvasColor", "#151515", "#EDF1F6");
+        Set("PanelColor", "#252525", "#FAFBFC");
+        Set("BarColor", "#191919", "#DFE7F1");
+        Set("FieldColor", "#141414", "#FFFFFF");
+        Set("Ink", "#EEEEEE", "#172438");
+        Set("Secondary", "#B8B8B8", "#425574");
+        Set("ControlColor", "#393939", "#D5E0F0");
+        Set("Divider", "#484848", "#A9BBD2");
     }
 }

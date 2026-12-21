@@ -88,7 +88,7 @@ public partial class MainWindow : Window
     }
 
     void ResizeInspector(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
-        => Inspector.Width=Math.Clamp(Inspector.ActualWidth-e.HorizontalChange,240,Math.Max(240,ActualWidth-570));
+        => RightStack.Width=Math.Clamp(RightStack.ActualWidth-e.HorizontalChange,240,Math.Max(240,ActualWidth-570));
 
     void ToggleNavigation(object sender,RoutedEventArgs e)
     {
@@ -162,7 +162,7 @@ public partial class MainWindow : Window
         View.KeyUp+=(_,e)=>StartFrames(KeyInterop.KeyFromVirtualKey((int)e.KeyCode));
         SeekBar.PreviewMouseDown+=(_,_)=>PauseMotion();
         Closed+=(_,_)=> { PauseMotion(); StopFrames(); View.Dispose(); };
-        SizeChanged+=(_,_)=>Inspector.MaxWidth=Math.Max(240,ActualWidth-570);
+        SizeChanged+=(_,_)=>RightStack.MaxWidth=Math.Max(240,ActualWidth-570);
         PreviewKeyDown += (_,e)=> { if (Viewer.IsVisible && Keyboard.Modifiers==ModifierKeys.None && e.Key==Key.F && Keyboard.FocusedElement is not TextBox && selected!=null) Frame(selected.Walk()); };
         player.MediaFailed += (_,e)=>Status.Text=e.ErrorException.Message;
         Closed += (_,_)=> { player.Close(); try { Directory.Delete(cache,true); } catch (IOException) {} };
@@ -342,6 +342,7 @@ public partial class MainWindow : Window
             }
         }
         foreach(var list in catalogs) list.Sort((a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name));
+        SyncDrawer();
     }
 
     void CatalogChanged(object sender,SelectionChangedEventArgs e)

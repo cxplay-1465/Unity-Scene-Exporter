@@ -24,7 +24,7 @@ public partial class MainWindow
     {
         try {
             Directory.CreateDirectory(Path.GetDirectoryName(Library)!);
-            File.WriteAllText(Library,JsonSerializer.Serialize(new LibraryData(history,stars,Sidebar.Width,Inspector.Width,Width,Height,(fullscreen?oldState:WindowState)==WindowState.Maximized,bookmarks,TileScale.SelectedIndex)));
+            File.WriteAllText(Library,JsonSerializer.Serialize(new LibraryData(history,stars,AssetSlot.Width,RightStack.Width,Width,Height,(fullscreen?oldState:WindowState)==WindowState.Maximized,bookmarks,TileScale.SelectedIndex)));
         } catch(Exception ex) { Status.Text=ex.Message; }
     }
     void Remember(Level level)
@@ -46,8 +46,8 @@ public partial class MainWindow
                 TileScale.SelectedIndex=Math.Clamp(d.TileSize,0,2);
                 history=d.Games;
                 stars=d.Stars;
-                Sidebar.Width=Math.Clamp(d.Left,190,420);
-                Inspector.Width=Math.Clamp(d.Right,240,600);
+                AssetSlot.Width=Math.Clamp(d.Left,190,420);
+                RightStack.Width=Math.Clamp(d.Right,240,600);
             }
         } catch(Exception ex) { Status.Text=ex.Message; }
         ApplyTileSize();
@@ -99,6 +99,8 @@ public partial class MainWindow
     bool Shortcut(Key key)
     {
         var mods=Keyboard.Modifiers;
+        if(page=="Scene" && !compact && (key==Key.Space && mods==ModifierKeys.Control || key==Key.Escape && Drawer.IsVisible))
+        { ToggleDrawer(this,new()); return true; }
         if(key==Key.F11)
         {
             if(!fullscreen) oldState=WindowState;
@@ -136,14 +138,15 @@ public partial class MainWindow
     void Compact(bool value)
     {
         compact=value;
-        foreach(var el in new UIElement[]{TopBar,Sidebar,Inspector,LeftGrip,RightGrip,Toolbar,Footer,Status})
+        foreach(var el in new UIElement[]{TopBar,Sidebar,Inspector,LeftGrip,RightGrip,Toolbar,Footer,StatusBar})
             el.Visibility=value?Visibility.Collapsed:Visibility.Visible;
         SyncPanels();
+        if(Gallery.IsVisible) Toolbar.Visibility=Visibility.Collapsed;
         if(value && Host.IsVisible) View.Focus();
     }
     void ResizeLeft(object sender,System.Windows.Controls.Primitives.DragDeltaEventArgs e)
-        =>Sidebar.Width=Math.Clamp(Sidebar.ActualWidth+e.HorizontalChange,190,Math.Clamp(ActualWidth-Inspector.ActualWidth-300,190,460));
-    void Navigate(object sender,RoutedEventArgs e)=>Go((string)((Button)sender).Content);
+        =>AssetSlot.Width=Math.Clamp(AssetSlot.ActualWidth+e.HorizontalChange,190,Math.Clamp(ActualWidth-RightStack.ActualWidth-300,190,460));
+    void Navigate(object sender,RoutedEventArgs e)=>Go((string)((Button)sender).Tag);
     void ShowExport(object sender,RoutedEventArgs e)
     {
         if(preferences.ExportAction is not (InspectorAction.Queue or InspectorAction.Export))
@@ -189,12 +192,12 @@ public partial class MainWindow
         SettingsPage.Visibility=Show(page=="Settings");
         foreach(Button b in Tabs.Children)
         {
-            if((string)b.Content==page) { b.Background=new SolidColorBrush(Color.FromRgb(40,108,199)); b.Foreground=Brushes.White; }
-            else { b.ClearValue(BackgroundProperty); b.ClearValue(ForegroundProperty); }
+            if((string)b.Tag==page) { b.SetResourceReference(BackgroundProperty,"PanelColor"); b.BorderThickness=new Thickness(0,2,0,0); }
+            else { b.ClearValue(BackgroundProperty); b.BorderThickness=new Thickness(0); }
         }
         MarksPanel.Visibility=Show(!assets);
         if(!assets) InstancePanel.Visibility=Visibility.Collapsed;
-        WorkspaceTitle.Text=assets?(Ui.English?"Open scene assets":"Ресурсы открытых сцен"):"Scene Hierarchy";
+        WorkspaceTitle.Text="";
         AssetTools.Visibility=Catalog.Visibility=Stars.Visibility=Star.Visibility=FindOwner.Visibility=Show(assets);
         Tiles(assets);
         if(!assets) Catalog.SelectedIndex=0;
@@ -203,6 +206,7 @@ public partial class MainWindow
         if(page=="Home")
         {
             Recent.Children.Clear();
+            NoRecent.Visibility=Show(history.Count==0);
             foreach(var game in history.ToArray())
             {
                 var panel=new DockPanel();
@@ -210,7 +214,7 @@ public partial class MainWindow
                 DockPanel.SetDock(forget,Dock.Right);
                 forget.Click+=(_,_)=>{ history.Remove(game); SaveLibrary(); Go("Home"); };
                 panel.Children.Add(forget);
-                var button=new Button { Content=(Ui.English?$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   scenes {game.Count}\n{game.Title}":$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   сцен {game.Count}\n{game.Title}"), ToolTip=game.Path,IsEnabled=Scenes.IsEnabled };
+                var button=new Button { Padding=new Thickness(10,12,10,12), Content=(Ui.English?$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   scenes {game.Count}\n{game.Title}":$"{Path.GetFileName(game.Path)}   ·   Unity {game.Version}   ·   сцен {game.Count}\n{game.Title}"), ToolTip=game.Path,IsEnabled=Scenes.IsEnabled };
                 button.Click+=(_,_)=>Open(game.Path);
                 panel.Children.Add(button);
                 Recent.Children.Add(panel);
@@ -218,7 +222,7 @@ public partial class MainWindow
         }
         if(page=="Export")
         {
-            Candidate.Text=selected==null?(Ui.English?"Select an object in Scene":"Выберите объект в Scene"):NodePath(selected);
+            Candidate.Text=selected==null?(Ui.English?"Select an object in Scene":"Выберите объект на вкладке «Сцена»"):NodePath(selected);
             Destination.Text=ExportDirectory();
             BranchButton.IsEnabled=selected!=null;
             MeshButton.IsEnabled=selected?.Geometry!=null;

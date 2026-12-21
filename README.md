@@ -10,8 +10,8 @@ A Windows desktop viewer for Unity game builds. Open a local `*_Data` folder, br
 
 1. Install the **.NET 10 Desktop Runtime** for Windows x64. For exports, install Blender (tested with 5.3.1). [Download .NET](https://dotnet.microsoft.com/download/dotnet/10.0) · [Download Blender](https://www.blender.org/download/)
 2. Extract the entire release ZIP to a writable folder and run `UnitySceneExporter.exe`. Keep the DLLs and `export.py` beside it.
-3. Click **Открыть _Data** and select a folder containing `level0`, `level1` and related assets. Select a level in the top bar. Some startup scenes contain no geometry.
-4. Select an object in the viewport or **Scene Hierarchy**. Press **F** to frame it. **Inspector** shows the source mesh, asset file, material slots, texture settings and audio clips.
+3. Click **Open game** and select a folder containing `level0`, `level1` and related assets. Select a level in the top bar. Some startup scenes contain no geometry.
+4. Select an object in the viewport or **Outliner**. Press **F** to frame it. **Details** shows the source mesh, asset file, material slots, texture settings and audio clips.
 5. Choose **Экспорт меша** for one mesh or **Экспорт ветки** for the selected subtree. Select `blender.exe` if prompted. Blender runs in the background.
 
 Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selected branch root moves to the origin and retains its local rotation and scale. Child transforms remain relative to their parents. The BLEND file uses Plain Axes empties and packed base textures. All new PNGs share one directory, `<export root>/Exports/`. Keep its relative location when moving FBX files. Identical PNGs are reused across games. Duplicate names receive numeric suffixes.
@@ -25,23 +25,24 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 | Wheel | Fly speed or orbit distance |
 | Unlit / Lit / Scene | Base color / directional light / scene lights with exposure |
 | H · `/` · Alt+H | Hide branch / isolate / restore visibility |
+| Ctrl+Space | Toggle the Content Drawer in Scene. Double-click an asset to frame its object. |
 | Ctrl+F / Tab / F11 | Search / hide panels / fullscreen |
 | Ctrl+E / Ctrl+Shift+E | Export mesh / export branch |
 | Ctrl+, | Settings, export folder and Blender path |
 
-**Assets** lists resources in the loaded scenes. Double-click a tile to inspect it and press Esc to return. Use Ctrl or Shift to queue several meshes. **Global** searches game files and can save textures and audio directly.
+**Scene assets** lists resources in the loaded scenes. Double-click a tile to inspect it and press Esc to return. Use Ctrl or Shift to queue several meshes. **Game library** searches game files and can save textures and audio directly.
 
 Enable **Rig** for an editable armature per shared skeleton. The scene pose becomes the rest pose. Unsupported meshes fall back to static export.
 
 ### Characters outside scenes
 
-Open Global → Open _Data without a level. Choose Prefab or SkinnedMesh and open the result in 3D. This replaces the viewport with a hierarchy from a serialized asset file. Prefab entries are inferred from root transforms. Avatar and AnimatorController entries show metadata only.
+Open Game library → Browse game without a scene. Choose Prefab or SkinnedMesh and open the result in 3D. This replaces the viewport with a hierarchy from a serialized asset file. Prefab entries are inferred from root transforms. Avatar and AnimatorController entries show metadata only.
 
-Select a character in Scene, return to Global and enable Find clips for the selected character. Select individual clips before queueing an export or clear the filter to export all compatible clips. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
+Select a character in Scene, return to Game library and enable Find clips for the selected character. Select individual clips before queueing an export or clear the filter to export all compatible clips. Selection persists until cleared or another folder opens. Compatibility is estimated from bone paths and checked again during export.
 
 ### Animation preview
 
-Select a rigged mesh or character root in Scene. In Global enable **Find clips for the selected character**, select a compatible Generic clip and click **Play in Scene**. Use the timeline to scrub, step by frame, change speed or show the skeleton. Closing playback restores the scene. The preview affects compatible meshes under the selection only. Export settings are independent.
+Select a rigged mesh or character root in Scene. In Game library enable **Find clips for the selected character**, select a compatible Generic clip and click **Play in Scene**. Use the timeline to scrub, step by frame, change speed or show the skeleton. Closing playback restores the scene. The preview affects compatible meshes under the selection only. Export settings are independent.
 
 ### Character export
 
@@ -49,7 +50,7 @@ Enable **Export rig** and **Bind Pose** to use the inverse Unity bind matrices a
 
 **AnimationClips + Scene Pose** exports compatible Generic transform tracks from the level, resources and referenced asset files. Tested with Blender 5.3.1 and Unity 2022.3. Select the armature, then choose a saved action in Dope Sheet → Action Editor. Unlink the action before clearing pose transforms. For FBX imports choose the armature action, not the shape key track.
 
-Inspector → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations, animated shape weights and Animator transitions are unsupported. Export one character at a time for FBX.
+Details → Animations shows matching clips and the percentage of bones covered on the primary skin. The dropdown follows the nearest Animator's controller when indexed. Change it to browse other controllers. With no explicit clip selection, export uses the native controller for each primary skin when resolved, otherwise it searches compatible clips. Manual clip selection overrides this before queueing. Default matching requires rotation tracks and at least 80% coverage. Clips shared across characters may appear. Experimental Humanoid playback and export use Avatar joint limits and muscle channels. Only synthetic muscle data has been tested. Humanoid root motion, IK, translations, animated shape weights and Animator transitions are unsupported. Export one character at a time for FBX.
 
 ## Compatibility
 
@@ -75,21 +76,22 @@ For bug reports, include the viewer version, Unity build version, level number, 
 
 Для запуска нужен **.NET Desktop Runtime 10 x64**. Распакуйте весь архив в папку с правом записи и запустите `UnitySceneExporter.exe`. Для экспорта потребуется Blender.
 
-- Нажмите **Открыть _Data** и выберите папку с файлами `levelN`. Переключайте сцены в верхней панели. В стартовой сцене может не быть моделей.
-- Выберите объект мышью или через **Scene Hierarchy**. Клавиша **F** приближает камеру. Для поиска источников звука введите `AudioSource`.
+- Нажмите **Открыть игру** и выберите папку с файлами `levelN`. Переключайте сцены в верхней панели. В стартовой сцене может не быть моделей.
+- Выберите объект мышью или через **Outliner**. Клавиша **F** приближает камеру. Для поиска источников звука введите `AudioSource`.
 - ПКМ управляет обзором, СКМ сдвигает камеру. В полёте используйте WASD, Q/E для высоты и Shift для ускорения. Колесо меняет скорость полёта или расстояние на орбите.
-- В **Inspector** можно посмотреть материалы, текстуры и параметры. Потяните за левый край панели, чтобы изменить ширину.
+- В панели **Свойства** можно посмотреть материалы, текстуры и параметры. Потяните за левый край панели, чтобы изменить ширину.
 - **Экспорт меша** сохраняет одну модель. **Экспорт ветки** помещает корень в начало координат и сохраняет локальные трансформации потомков. Результат появится в `Exported/<Game_Data>/Meshes/` рядом с программой. Включите «Экспортировать риг». Флажок Bind Pose задаёт исходную позу привязки. Без него исходной станет поза сцены.
 - «Анимации + поза сцены» добавляет совместимые клипы Generic и Scene Pose. В Blender выберите арматуру и откройте список действий в Dope Sheet → Action Editor. Перед сбросом позы отвяжите действие крестиком. В FBX выбирайте дорожку арматуры. Возможны клипы других персонажей с общим скелетом. При подборе клипов используется контроллер ближайшего Animator. Без ручного выбора экспорт ищет клипы в родном контроллере, если его удалось прочитать. Экспериментальная поддержка Humanoid проверена на синтетических данных. Для неё нужен Avatar. Движение корня, IK и смещения костей Humanoid, а также анимация весов Blend Shapes пока не поддерживаются.
 - Нужна поддержка OpenGL 3.3. Флажок «Добавлять» позволяет совместить уровни. В списке слева доступны ресурсы загруженных сцен. В окне просмотра H скрывает ветку, / изолирует, Alt+H возвращает видимость.
 
-- **Assets** показывает ресурсы загруженных сцен. Двойной щелчок открывает плитку, Esc возвращает к списку. В **Global** можно искать по файлам игры и сохранять текстуры и аудио отдельно.
+- В сцене нажмите **Ctrl+Space**, чтобы открыть или закрыть нижнюю панель ресурсов. Двойной щелчок по плитке покажет объект в сцене.
+- Вкладка **Ресурсы сцены** показывает ресурсы загруженных сцен. Двойной щелчок открывает плитку, Esc возвращает к списку. Во вкладке **Вся игра** можно искать по файлам игры и сохранять текстуры и аудио отдельно.
 - Ctrl+, открывает настройки языка, папки экспорта и пути к Blender. Ctrl+F открывает поиск, Tab скрывает панели, F11 включает полноэкранный режим.
 
-- Для просмотра персонажа без уровня откройте **Global → Открыть _Data без уровня → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. В Global включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
+- Для просмотра персонажа без уровня откройте **Вся игра → Открыть игру без сцены → SkinnedMesh** или **Prefab**. Открытие в 3D заменяет текущую сцену. Во вкладке «Вся игра» включите «Найти клипы выбранного персонажа». Выберите нужные клипы до добавления рига в очередь. Без выбора экспортируются все совместимые клипы.
 - Общие PNG находятся в `<папка экспорта>/Exports/`. При переносе FBX сохраните относительное расположение папок. Ранее выгруженные текстуры остаются на месте.
 
-- В Inspector нажмите «Анимации». Процент на плитке показывает долю совпавших костей основного скелета. Фильтр контроллера меняет список, для экспорта отметьте нужные клипы отдельно. Также можно выбрать персонажа в Scene, затем **Global → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.
+- В панели «Свойства» нажмите «Анимации». Процент на плитке показывает долю совпавших костей основного скелета. Фильтр контроллера меняет список, для экспорта отметьте нужные клипы отдельно. Также можно выбрать персонажа во вкладке «Сцена», затем **Вся игра → Найти клипы выбранного персонажа → Воспроизвести в сцене**. На таймлайне доступны пауза, шаг по кадрам, скорость и скелет. Крестик возвращает исходную позу сцены.
 
 ## License
 

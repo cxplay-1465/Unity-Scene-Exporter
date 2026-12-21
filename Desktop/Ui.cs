@@ -12,6 +12,29 @@ internal static class Ui
     internal static void Apply(ResourceDictionary resources,Preferences prefs)
     {
         English=prefs.English;
+        resources["LibraryHelp"]=English?"Select a resource to see its source and available actions. Double-click a prefab to open it in 3D.":"Выберите ресурс, чтобы увидеть исходный файл и доступные действия. Двойной щелчок по префабу откроет его в 3D.";
+        resources["QueueHelp"]=English?"Choose a mesh or a branch with children. Each job keeps the options set when added.":"Добавьте меш или ветку с дочерними объектами. Для каждого задания сохранятся параметры на момент добавления.";
+        resources["NavHome"]=English?"Home":"Главная";
+        resources["NavScene"]=English?"Viewport":"Сцена";
+        resources["NavAssets"]=English?"Scene assets":"Ресурсы сцены";
+        resources["NavGlobal"]=English?"Game library":"Вся игра";
+        resources["NavExport"]=English?"Export":"Экспорт";
+        resources["OpenData"]=English?"Open game":"Открыть игру";
+        resources["DrawerLabel"]=English?"Content Drawer    Ctrl+Space":"Ресурсы    Ctrl+Space";
+        resources["OpenBrowser"]=English?"Full browser ↗":"Весь каталог ↗";
+        resources["PickHint"]=English?"Select an object in the viewport or Outliner to inspect its properties.":"Выберите объект в сцене или в дереве выше, чтобы посмотреть его свойства.";
+        resources["FrameLabel"]=English?"Frame · F":"Фокус · F";
+        resources["RigOptions"]=English?"Rig and animation settings":"Риг и анимации";
+        resources["DetailsTitle"]=English?"Details":"Свойства";
+        resources["SearchHint"]=English?"Search    Ctrl+F":"Поиск    Ctrl+F";
+        resources["DrawerHint"]=English?"Search · Double-click to locate":"Поиск · Двойной щелчок для перехода";
+        resources["HomeHelp"]=English?"Scene assets lists the open levels. Game library includes prefabs, animations and other files from the game.":"«Ресурсы сцены» показывает содержимое открытых уровней. Во вкладке «Вся игра» можно найти префабы, анимации и другие ресурсы без загрузки сцены.";
+        resources["EmptyHistory"]=English?"Opened games will appear here.":"Здесь появятся игры, которые вы открывали.";
+        resources["Kind1"]=English?"Meshes":"Меши";
+        resources["Kind2"]=English?"Materials":"Материалы";
+        resources["Kind3"]=English?"Textures":"Текстуры";
+        resources["Kind4"]=English?"Audio":"Аудио";
+        resources["Kind5"]=English?"Lights":"Свет";
         resources["PartialLabel"]=English?"Show potentially incompatible clips":"Показать потенциально несовместимые";
         resources["InspectorClipsLabel"]=English?"Animations":"Анимации";
         resources["WatchClip"]=English?"▶ Play in Scene":"▶ Воспроизвести в сцене";
@@ -22,7 +45,7 @@ internal static class Ui
         resources["NextFrame"]=English?"Next frame":"Следующий кадр";
         resources["EndMotionTip"]=English?"Restore scene pose":"Вернуть позу сцены";
         resources["RigFilter"]=English?"Find clips for the selected character":"Найти клипы выбранного персонажа";
-        resources["GlobalOpen"]=English?"Open _Data without a level":"Открыть _Data без уровня";
+        resources["GlobalOpen"]=English?"Browse game without a scene":"Открыть игру без сцены";
         resources["MapsLabel"]=English?"Material maps":"Карты материалов";
         resources["BakedLabel"]=English?"Baked lighting":"Запечённый свет";
         resources["FogLabel"]=English?"Fog distance · 0 off (Lit / Scene)":"Туман · 0 выкл. (Lit / Scene)";
@@ -44,7 +67,7 @@ internal static class Ui
         resources["UI7"]=English?"Game assets":"Ресурсы игры";
         resources["UI8"]=English?"Search by name or file":"Поиск по имени или файлу";
         resources["UI9"]=English?"Play":"Воспроизвести";
-        resources["UI10"]=English?"Open a *_Data folder or resume your last scene.":"Откройте каталог *_Data или продолжите с последней сцены.";
+        resources["UI10"]=English?"Select the game’s _Data folder or resume a recent scene.":"Выберите папку игры с окончанием _Data или вернитесь к недавней сцене.";
         resources["UI11"]=English?"Open game    Ctrl+O":"Открыть игру    Ctrl+O";
         resources["UI12"]=English?"Recent games":"Недавние игры";
         resources["UI13"]=English?"Export":"Экспорт";
@@ -66,7 +89,7 @@ internal static class Ui
         resources["UI29"]=English?"Switch between fly and orbit":"Переключить полёт и орбиту";
         resources["UI30"]=English?"Active only":"Только активные";
         resources["UI31"]=English?"Hide inactive GameObjects and their children":"Скрыть неактивные GameObject и их потомков в сцене";
-        resources["UI32"]=English?"Additive":"Добавлять";
+        resources["UI32"]=English?"Keep open levels":"Добавить к сцене";
         resources["UI33"]=English?"Keep open scenes in world coordinates":"Оставлять уже открытые сцены в мировых координатах";
         resources["UI34"]=English?"Bookmarks":"Закладки";
         resources["UI35"]=English?"Bookmark name (optional)":"Название закладки (необязательно)";
@@ -90,7 +113,7 @@ internal static class Ui
         resources["BindTip"]=English?"Uncheck to use the scene pose as rest pose":"Снимите флажок для использования позы сцены как исходной";
         resources["ClipsLabel"]=English?"AnimationClips + Scene Pose":"Анимации + поза сцены";
         resources["UI52"]=English?"Build armatures for supported meshes":"Создать арматуру для каждого поддерживаемого меша";
-        resources["ActionLabel"]=English?"Export button in Inspector":"Кнопка экспорта в Inspector";
+        resources["ActionLabel"]=English?"Export button in Details":"Кнопка экспорта в свойствах";
         resources["QuickQueue"]=English?"Quick add to queue":"Быстрое добавление в очередь";
         resources["QuickExport"]=English?"Quick export":"Быстрый экспорт";
         resources["ExportMenu"]=English?"Open export queue":"Переход к меню очереди экспорта";

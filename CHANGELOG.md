@@ -1,5 +1,14 @@
 # Development
 
+## 1.6.0-preview.11 · Workspace and Content Drawer
+
+- The viewport now shares one adjustable right column with the Outliner and Details stacked vertically. Drag the dividers to resize the panels or detach either panel. Rig and animation options are grouped in Details.
+- Press Ctrl+Space in Scene to search the current scene's assets without leaving the viewport. Double-click or press Enter to locate an object. Open the full catalog for multi-selection.
+- Scene assets and Game library have distinct labels in English and Russian. Export settings sit beside the queue. Both themes now cover the navigation, dropdowns and scrollbars.
+- «Структура сцены» и «Свойства» расположены друг над другом справа. Перетащите разделители для изменения размеров или открепите любую из панелей. Параметры рига и анимаций собраны в «Свойствах».
+- Ctrl+Space открывает нижнюю панель с поиском по ресурсам сцены. Двойной щелчок или Enter переводит камеру к объекту. Для множественного выбора откройте «Весь каталог».
+- «Ресурсы сцены» и «Вся игра» разделяют открытые уровни и каталог игры. Параметры экспорта видны рядом с очередью. Обновлены навигация, выпадающие списки и полосы прокрутки в обеих темах.
+
 ## 1.6.0-preview.10 · Isolated animation playback
 
 - Solo rig defaults on during playback. It isolates the animated skins and suppresses inactive variants and shadow casters when active meshes are available. Toggle it off for scene context. The export selection stays unchanged.

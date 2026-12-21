@@ -74,16 +74,32 @@ public partial class MainWindow
 
     void SyncPanels()
     {
-        SideLabel.Text=page=="Assets"?"Assets":"Hierarchy";
+        bool assets=page=="Assets";
+        SideLabel.Text=assets?(Ui.English?"Filters":"Фильтры"):(Ui.English?"Outliner":"Структура сцены");
+        bool leftDocked=!compact && !floating.ContainsKey(Sidebar);
+        bool detailsDocked=!compact && !floating.ContainsKey(Inspector);
+        if(assets && AssetSlot.Child==null) { RightStack.Children.Remove(Sidebar); AssetSlot.Child=Sidebar; }
+        if(!assets && AssetSlot.Child!=null) { AssetSlot.Child=null; RightStack.Children.Add(Sidebar); }
+        bool stacked=!assets && leftDocked;
+        AssetSlot.Visibility=assets && leftDocked?Visibility.Visible:Visibility.Collapsed;
+        RightStack.Visibility=stacked || detailsDocked?Visibility.Visible:Visibility.Collapsed;
+        StackGrip.Visibility=stacked && detailsDocked?Visibility.Visible:Visibility.Collapsed;
+        RightStack.RowDefinitions[0].MinHeight=stacked && detailsDocked?192:0;
+        RightStack.RowDefinitions[2].MinHeight=stacked && detailsDocked?175:0;
+        Grid.SetRow(Inspector,stacked?2:0);
+        Grid.SetRowSpan(Inspector,stacked?1:3);
+        Grid.SetRowSpan(Sidebar,detailsDocked?1:3);
+        SyncDrawer();
         bool show=!compact && (page is "Scene" or "Assets");
         foreach(var slot in new[]{Sidebar,Inspector})
         {
             bool left=slot==Sidebar;
             var grip=left?LeftGrip:RightGrip;
             bool detached=floating.TryGetValue(slot,out var w);
-            slot.Visibility=grip.Visibility=detached || compact?Visibility.Collapsed:Visibility.Visible;
+            slot.Visibility=detached || compact?Visibility.Collapsed:Visibility.Visible;
+            grip.Visibility=left?AssetSlot.Visibility:RightStack.Visibility;
             if(w==null) continue;
-            w.Title=(left?SideLabel.Text:"Inspector")+" · Unity Scene Exporter";
+            w.Title=(left?SideLabel.Text:DetailsPanelLabel.Text)+" · Unity Scene Exporter";
             if(show && !w.IsVisible) w.Show();
             else if(!show && w.IsVisible) w.Hide();
         }

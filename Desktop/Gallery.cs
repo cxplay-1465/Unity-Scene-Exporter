@@ -24,6 +24,7 @@ public partial class MainWindow
     }
     void Tiles(bool show)
     {
+        Toolbar.Visibility=show || compact?Visibility.Collapsed:Visibility.Visible;
         Gallery.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         Viewer.Visibility=show?Visibility.Collapsed:Visibility.Visible;
         BackTiles.Visibility=!show && page=="Assets"?Visibility.Visible:Visibility.Collapsed;
