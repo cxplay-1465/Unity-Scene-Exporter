@@ -199,8 +199,8 @@ internal sealed partial class SceneView : GLControl
     public string Device => GL.GetString(StringName.Renderer);
     public PerspectiveCamera Camera {get;}=new() {FieldOfView=65,NearPlaneDistance=.015,FarPlaneDistance=50000};
 
-    readonly List<(int vao,int vbo,int ebo)> buffers=new();
-    void NewBuffers()
+    readonly Dictionary<Node,(int vao,int vbo,int ebo)> buffers=new();
+    void NewBuffers(Node root)
     {
         vao=GL.GenVertexArray();
         GL.BindVertexArray(vao);
@@ -216,14 +216,14 @@ internal sealed partial class SceneView : GLControl
         GL.VertexAttribPointer(3,2,VertexAttribPointerType.Float,false,48,28);
         GL.VertexAttribPointer(4,3,VertexAttribPointerType.Float,false,48,36);
         for(int i=2;i<=4;i++) GL.EnableVertexAttribArray(i);
-        buffers.Add((vao,vbo,ebo));
+        buffers.Add(root,(vao,vbo,ebo));
     }
     void FreeBuffers()
     {
         EndMotion();
         if(lineArray!=0) { GL.DeleteVertexArray(lineArray); GL.DeleteBuffer(lineBuffer); lineArray=lineBuffer=0; }
         skinRanges.Clear();
-        foreach(var b in buffers)
+        foreach(var b in buffers.Values)
         {
             GL.DeleteBuffer(b.vbo);
             GL.DeleteBuffer(b.ebo);
@@ -286,9 +286,13 @@ internal sealed partial class SceneView : GLControl
     {
         if(image==null) return white;
         if(textures.TryGetValue(image,out int texture)) return texture;
-        byte[] pixels=new byte[image.PixelWidth*image.PixelHeight*4];
-        image.CopyPixels(pixels,image.PixelWidth*4,0);
-        return textures[image]=Upload(image.PixelWidth,image.PixelHeight,pixels);
+        var pixels=System.Buffers.ArrayPool<byte>.Shared.Rent(image.PixelWidth*image.PixelHeight*4);
+        try
+        {
+            image.CopyPixels(pixels,image.PixelWidth*4,0);
+            return textures[image]=Upload(image.PixelWidth,image.PixelHeight,pixels);
+        }
+        finally { System.Buffers.ArrayPool<byte>.Shared.Return(pixels); }
     }
 
     public void SetScene(SceneData? scene)
@@ -309,7 +313,8 @@ internal sealed partial class SceneView : GLControl
         Invalidate();
         ActiveLights=0;
         if(scene==null) return;
-        Append(scene,scene.Roots,Lamp.Collect(scene));
+        var lamps=Lamp.Collect(scene);
+        foreach(var root in scene.Roots) Append(root,lamps);
     }
 
     public async System.Threading.Tasks.Task AppendAsync(SceneData scene,Node root)
@@ -335,19 +340,20 @@ internal sealed partial class SceneView : GLControl
             timer.Restart();
         }
         MakeCurrent();
-        Append(scene,[root],lamps);
+        Append(root,lamps);
         for(int i=0;i<existing.Length;i++) existing[i].Lights=lighting[i];
         Invalidate();
     }
 
-    void Append(SceneData scene,IEnumerable<Node> roots,Lamp[] lamps)
+    void Append(Node root,Lamp[] lamps)
     {
-        NewBuffers();
+        NewBuffers(root);
+        int firstSolid=solid.Count;
         ActiveLights=lamps.Length;
         var details=new Dictionary<Surface,Detail>();
         var vertices=new List<float>();
         var indices=new List<int>();
-        foreach(var node in roots.SelectMany(root=>root.Walk()))
+        foreach(var node in root.Walk())
         {
             if(!node.Visible || node.Geometry is not Geometry g) continue;
             var normals=node.BatchNormals??g.Normals;
@@ -413,7 +419,8 @@ internal sealed partial class SceneView : GLControl
             if(node.Skeleton.Length>0 && vertices.Count/12>firstVertex)
                 skinRanges[node]=(vbo,firstVertex);
         }
-        solid.Sort((a,b)=>a.Texture.CompareTo(b.Texture));
+        // Keep existing coplanar faces in their original draw order on append.
+        solid.Sort(firstSolid,solid.Count-firstSolid,Comparer<Part>.Create((a,b)=>a.Texture.CompareTo(b.Texture)));
         GL.BindVertexArray(vao);
         GL.BindBuffer(BufferTarget.ArrayBuffer,vbo);
         GL.BufferData(BufferTarget.ArrayBuffer,vertices.Count*4,vertices.ToArray(),BufferUsageHint.StaticDraw);

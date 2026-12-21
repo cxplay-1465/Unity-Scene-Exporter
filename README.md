@@ -32,6 +32,8 @@ Output goes to `Exported/<Game_Data>/Meshes/` beside the executable. The selecte
 
 **Scene assets** lists resources in the loaded scenes. Double-click a tile to inspect it and press Esc to return. Use Ctrl or Shift to queue several meshes. **Game library** searches game files and can save textures and audio directly.
 
+For large maps, set scene texture previews to 512 or 256 px in Settings. Reload a level with additive loading off to start a new cache, then add other levels. The default is 1024 px. The loader uses available mip levels, so some images can be larger. PNG and model exports use the original textures. Select a level root in the Outliner to see estimated GPU texture storage across all loaded levels, or click **Unload level**. Queued exports can keep source data in memory.
+
 Enable **Rig** for an editable armature per shared skeleton. Choose Bind Pose or use the scene pose as rest. Unsupported meshes fall back to static export.
 
 ### Characters outside scenes
@@ -75,6 +77,8 @@ For a scene summary without opening the window, run `dotnet dist/UnitySceneExpor
 For bug reports, include the viewer version, Unity build version, level number, steps to reproduce and the status message. Please omit game files and personal paths.
 
 ## Русская инструкция
+
+Для больших карт выберите в настройках размер текстур сцены 512 или 256 px. Откройте уровень без «Добавить к сцене», затем добавьте остальные. По умолчанию используется 1024 px. Размер зависит от доступных mip-уровней. На экспорт текстур настройка не влияет. Выберите корень уровня в дереве, чтобы увидеть оценку памяти текстур всех уровней или нажать **Выгрузить уровень**. Задания в очереди могут удерживать исходные данные в памяти.
 
 Для запуска нужен **.NET Desktop Runtime 10 x64**. Распакуйте весь архив в папку с правом записи и запустите `UnitySceneExporter.exe`. Для экспорта потребуется Blender.
 

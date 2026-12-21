@@ -15,7 +15,7 @@ internal record Clip(string Name, string Path, long Offset, long Size);
 internal record Map(string Slot, string Name, int Width, int Height, int Format, Vector2 Scale, Vector2 Offset,
     string Path, long Start, int Size)
 {
-    public BitmapSource Decode(bool preview)
+    public BitmapSource Decode(bool preview,SceneCache? cache=null)
     {
         int w = Width, h = Height;
         long start = Start;
@@ -29,7 +29,7 @@ internal record Map(string Slot, string Name, int Width, int Height, int Format,
             4 or 14 => w*h*4,
             _ => throw new NotSupportedException($"Texture format {Format}")
         };
-        while (preview && Math.Max(w,h)>1024 && remaining >= Bytes()*1.25)
+        while (preview && Math.Max(w,h)>(cache?.Limit??1024) && remaining >= Bytes()*1.25)
         {
             int length = Bytes();
             remaining -= length;
@@ -78,10 +78,28 @@ internal record Map(string Slot, string Name, int Width, int Height, int Format,
                     for (int i=0;i<raw.Length;i+=4) (raw[i],raw[i+2])=(raw[i+2],raw[i]);
                 break;
         }
-        var image = BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,bgra,w*4);
-        var flipped = new TransformedBitmap(image,new ScaleTransform(1,-1));
-        flipped.Freeze();
-        return flipped;
+        // Flip in place before freezing. A TransformedBitmap also retains its source.
+        int stride=w*4;
+        var row=new byte[stride];
+        for(int y=0;y<h/2;y++)
+        {
+            int top=y*stride,bottom=(h-1-y)*stride;
+            Buffer.BlockCopy(bgra,top,row,0,stride);
+            Buffer.BlockCopy(bgra,bottom,bgra,top,stride);
+            Buffer.BlockCopy(row,0,bgra,bottom,stride);
+        }
+        var key=(w,h,cache==null?"":Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bgra)));
+        if(cache!=null && cache.Pixels.TryGetValue(key,out var existing)) return existing;
+        var image = BitmapSource.Create(w,h,96,96,PixelFormats.Bgra32,null,bgra,stride);
+        image.Freeze();
+        if(cache!=null)
+        {
+            cache.Pixels[key]=image;
+            byte min=255;
+            for(int i=3;i<bgra.Length && min>0;i+=4) min=Math.Min(min,bgra[i]);
+            cache.Alpha[image]=min;
+        }
+        return image;
     }
 }
 
@@ -105,11 +123,11 @@ internal class Surface
     public Map? Emissive=>Find("_EmissionMap","_EmissiveTex","_EmissiveColorMap","_EmissionTex");
 }
 
-internal sealed class Resources(string directory, AssetFile scene, Dictionary<(string,long),BitmapSource>? shared=null) : IDisposable
+internal sealed class Resources(string directory, AssetFile scene, SceneCache? shared=null) : IDisposable
 {
     readonly Dictionary<string,AssetFile> files = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<Reference,Surface> materials = new();
-    readonly Dictionary<(string,long),BitmapSource> images = shared??new();
+    readonly SceneCache cache=shared??new();
 
     public AssetFile Owner(AssetFile source,Reference reference)
     {
@@ -159,7 +177,7 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
         return new(slot,name,width,height,format,scale,offset,path,start,size);
     }
 
-    internal static bool NeedsBlend(byte[] bgra, Surface surface)
+    internal static bool NeedsBlend(byte minimumAlpha, Surface surface)
     {
         // Compressed opaque atlases can decode a few alpha levels below 255.
         // Custom shaders may still use real transparency even with Standard defaults.
@@ -170,15 +188,14 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
             values.GetValueOrDefault("_Surface")==0 &&
             values.GetValueOrDefault("_SurfaceType")==0;
         int threshold=opaque?250:255;
-        for(int i=3;i<bgra.Length;i+=4)
-            if(bgra[i]<threshold) return true;
-        return false;
+        return minimumAlpha<threshold;
     }
 
     internal BitmapSource Image(Map map)
     {
-        if(!images.TryGetValue((map.Path,map.Start),out var image))
-            images[(map.Path,map.Start)]=image=map.Decode(true);
+        var key=(map.Path,map.Start,map.Size,map.Width,map.Height,map.Format);
+        if(!cache.Images.TryGetValue(key,out var image))
+            cache.Images[key]=image=map.Decode(true,cache);
         return image;
     }
 
@@ -218,6 +235,8 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
         try
         {
             var owner = Owner(scene,reference);
+            var keyId=(owner.FilePath,reference.Id);
+            if(cache.Materials.TryGetValue(keyId,out var prior)) return materials[reference]=prior;
             using var r = owner.Object(owner.Entries[reference.Id]);
             surface.Name = AssetFile.String(r);
             Pointer(r);
@@ -286,9 +305,7 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
             {
                 var image=Image(map);
                 surface.Preview=image;
-                var pixels=new byte[image.PixelWidth*image.PixelHeight*4];
-                image.CopyPixels(pixels,image.PixelWidth*4,0);
-                surface.Transparent=NeedsBlend(pixels,surface);
+                surface.Transparent=NeedsBlend(cache.Alpha[image],surface);
             }
             catch (Exception e) { surface.Settings.Add(e.Message); }
         }
@@ -298,6 +315,8 @@ internal sealed class Resources(string directory, AssetFile scene, Dictionary<(s
             try { surface.Details[detail.Slot]=Image(detail); }
             catch(Exception ex) { surface.Settings.Add(detail.Slot+" · "+ex.Message); }
         }
+        if(reference.Id!=0 && surface.Preview!=null)
+            cache.Materials[(Owner(scene,reference).FilePath,reference.Id)]=surface;
         return surface;
     }
 

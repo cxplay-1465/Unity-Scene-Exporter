@@ -31,6 +31,10 @@
    <Slider x:Name="Fog" Minimum="0" Maximum="500" TickFrequency="5" IsSnapToTickEnabled="True"/>
   </DockPanel>
   <CheckBox x:Name="Cull" Content="{DynamicResource UI63}" Foreground="{DynamicResource Ink}"/>
+  <DockPanel Margin="0,10">
+   <ComboBox DockPanel.Dock="Right" x:Name="PreviewSize" Width="110" Padding="6"><ComboBoxItem>1024 px</ComboBoxItem><ComboBoxItem>512 px</ComboBoxItem><ComboBoxItem>256 px</ComboBoxItem></ComboBox>
+   <TextBlock Text="{DynamicResource PreviewSizeLabel}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </DockPanel>
   <TextBlock Margin="19,5,0,14" FontSize="12" Foreground="{DynamicResource Secondary}" Text="{DynamicResource UI64}"/>
   <DockPanel>
    <TextBlock Text="{DynamicResource UI65}" Width="160"/>

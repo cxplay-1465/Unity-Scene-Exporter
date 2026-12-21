@@ -36,6 +36,7 @@ internal static class Ui
         resources["Kind4"]=English?"Audio":"Аудио";
         resources["Kind5"]=English?"Lights":"Свет";
         resources["RotationLabel"]=English?"Rotations only · keep bone lengths":"Только вращения · сохранить длину костей";
+        resources["PreviewSizeLabel"]=English?"Scene texture previews · reload without Add to apply":"Текстуры сцены · переоткройте уровень без добавления";
         resources["PartialLabel"]=English?"Show potentially incompatible clips":"Показать потенциально несовместимые";
         resources["InspectorClipsLabel"]=English?"Animations":"Анимации";
         resources["WatchClip"]=English?"▶ Play in Scene":"▶ Воспроизвести в сцене";

@@ -242,13 +242,13 @@ internal sealed class SceneData
         }
     }
 
-    public static SceneData Load(string path,Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource>? sharedImages=null,long? prefab=null)
+    public static SceneData Load(string path,SceneCache? cache=null,long? prefab=null)
     {
         using var file = new AssetFile(path);
         if (!file.Unity2019 && !file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
             throw new NotSupportedException($"Object layouts currently target Unity 2019.x, 2022.3 and 6000.4. Scene version: {file.Version}.");
         var result = new SceneData { Version = file.Version };
-        using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
+        using var resources = new Resources(Path.GetDirectoryName(path)!,file,cache);
         var only=prefab.HasValue?new PrefabIndex(file).Tree(prefab.Value):null;
         var baked=resources.Lightmaps();
         var avatars=new Dictionary<Node,Reference>();
@@ -353,8 +353,14 @@ internal sealed class SceneData
                         var owner = resources.Owner(file,node.Mesh);
                         if (!owner.Entries.TryGetValue(node.Mesh.Id, out var entry) || entry.Type != 43)
                             throw new InvalidDataException("Missing mesh reference.");
-                        using var mesh = owner.Object(entry);
-                        geo = ReadMesh(mesh, Path.GetDirectoryName(path)!,owner);
+                        var key=(owner.FilePath,node.Mesh.Id);
+                        if(cache==null || !cache.Meshes.TryGetValue(key,out geo))
+                        {
+                            using var mesh = owner.Object(entry);
+                            geo = ReadMesh(mesh, Path.GetDirectoryName(path)!,owner);
+                            // Keep the source skin only. Posed vertices and batch slices are per instance.
+                            if(cache!=null && node.PartCount==0) cache.Meshes[key]=geo;
+                        }
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException or OverflowException or NotSupportedException)
                     {
@@ -524,18 +530,18 @@ internal sealed class SceneData
             }
             mesh.NativeClips=refs;
         }
-        var cache=new Dictionary<Reference,Dictionary<uint,HumanJoint>>();
+        var avatarCache=new Dictionary<Reference,Dictionary<uint,HumanJoint>>();
         foreach(var (anchor,ptr) in avatars)
         {
-            if(!cache.TryGetValue(ptr,out var jointsByPath))
+            if(!avatarCache.TryGetValue(ptr,out var jointsByPath))
             {
-                cache[ptr]=[];
+                avatarCache[ptr]=[];
                 try
                 {
                     var src=resources.Owner(file,ptr);
                     if(!src.Entries.TryGetValue(ptr.Id,out var entry) || entry.Type!=90) continue;
                     using var reader=src.Object(entry);
-                    cache[ptr]=jointsByPath=HumanJoint.Read(reader);
+                    avatarCache[ptr]=jointsByPath=HumanJoint.Read(reader);
                 }
                 catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
                 { continue; }

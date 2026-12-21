@@ -19,6 +19,7 @@ internal sealed record Preferences
     public bool LightTheme { get; init; }
     public double FogDistance {get;init;}
     public int Samples { get; init; }
+    public int PreviewSize { get; init; } = 1024;
     public int Anisotropy { get; init; } = 4;
     public bool CullBackFaces { get; init; }
     public string ExportRoot { get; init; } = "";

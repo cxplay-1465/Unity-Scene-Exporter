@@ -27,6 +27,7 @@ internal partial class SettingsWindow : UserControl
         Msaa.SelectedIndex=Math.Max(0,Array.IndexOf(new[]{0,2,4,8},settings.Samples));
         FilterQuality.SelectedIndex=Math.Max(0,Array.IndexOf(new[]{1,2,4,8,16},settings.Anisotropy));
         Cull.IsChecked = settings.CullBackFaces;
+        PreviewSize.SelectedIndex=settings.PreviewSize switch {256=>2,512=>1,_=>0};
         Folder.Text = settings.ExportRoot;
         ActionChoice.SelectedIndex=Enum.IsDefined(settings.ExportAction)?(int)settings.ExportAction:2;
         Blender.Text = settings.BlenderPath;
@@ -66,6 +67,7 @@ internal partial class SettingsWindow : UserControl
                 Samples=new[]{0,2,4,8}[Msaa.SelectedIndex],
                 Anisotropy=new[]{1,2,4,8,16}[FilterQuality.SelectedIndex],
                 CullBackFaces = Cull.IsChecked == true,
+                PreviewSize=new[]{1024,512,256}[PreviewSize.SelectedIndex],
                 ExportRoot = Folder.Text.Trim(),
                 ExportAction=(InspectorAction)ActionChoice.SelectedIndex,
                 BlenderPath = Blender.Text.Trim(),

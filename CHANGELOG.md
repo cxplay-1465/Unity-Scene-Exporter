@@ -1,5 +1,12 @@
 # Development
 
+## 1.7.0-preview.1 · Multi-level memory usage
+
+- Share source geometry, textured materials and decoded scene previews across added levels. Keep per-instance poses and static batch slices separate. Reuse identical preview pixels without merging export sources.
+- Choose a scene preview mip target of 1024, 512 or 256 px. Full-resolution exports are independent. Unload a level from its root in Details and inspect estimated RGBA8 texture storage including mipmaps across the workspace.
+- Общий кэш геометрии, текстурированных материалов и превью для добавленных уровней. Скиннинг и части статических мешей сохраняются отдельно. Одинаковые пиксели превью используют одну текстуру, исходные файлы для экспорта остаются раздельными.
+- Размер превью 1024, 512 или 256 px выбирается в настройках и применяется при следующем открытии без добавления. В свойствах корня уровня доступны выгрузка и оценка объёма текстур всех открытых уровней с учётом mip-уровней.
+
 ## 1.6.1 · Unreal FBX face orientation
 
 - Reverse triangle winding in the Unreal profile to compensate for the reflected coordinate basis. Preserve imported smoothing normals and UV assignments. Re-export affected FBX files before reimporting them into Unreal.

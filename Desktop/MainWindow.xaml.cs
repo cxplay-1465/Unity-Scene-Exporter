@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     readonly Dictionary<Node,TreeViewItem> rows = new();
     readonly MediaPlayer player = new();
     readonly string cache = Directory.CreateTempSubdirectory("SceneAudio").FullName;
-    readonly Dictionary<(string,long),System.Windows.Media.Imaging.BitmapSource> sharedImages=new();
+    SceneCache sceneCache=new();
     SceneData? scene;
     Node? selected;
     string folder = "", blender = "";
@@ -234,8 +234,11 @@ public partial class MainWindow : Window
 
     void ClearViewport()
     {
-        sharedImages.Clear();
+        sceneCache=new SceneCache(preferences.PreviewSize);
         scene=null;
+        levelInfo.Clear();
+        currentAsset=null;
+        Instances.ItemsSource=null;
         loaded.Clear();
         RefreshMarks();
         parents.Clear();
@@ -270,7 +273,7 @@ public partial class MainWindow : Window
             Details.Children.Clear();
             Search.Clear();
             if(!append) Ui.ClearHints();
-            var data=await Task.Run(()=>SceneData.Load(prefab?.File??Path.Combine(folder,level.File),sharedImages,prefab?.Id));
+            var data=await Task.Run(()=>SceneData.Load(prefab?.File??Path.Combine(folder,level.File),sceneCache,prefab?.Id));
             if(View.IsDisposed) return;
             scene??=new SceneData { Version=data.Version };
             var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
@@ -278,12 +281,18 @@ public partial class MainWindow : Window
             scene.Roots.Add(container);
             Status.Text=(Ui.English?"Preparing geometry and lights · ":"Подготовка геометрии и света · ")+level;
             try { await View.AppendAsync(scene,container); }
-            catch { scene.Roots.Remove(container); throw; }
+            catch
+            {
+                scene.Roots.Remove(container);
+                if(!View.IsDisposed) View.RemoveLevel(scene,container);
+                throw;
+            }
             if(View.IsDisposed) return;
             scene.Meshes+=data.Meshes;
             scene.MeshErrors+=data.MeshErrors;
             if(data.MeshErrors>0) scene.FirstMeshError=data.FirstMeshError;
             loaded.Add(level.File);
+            levelInfo[container]=(level.File,data.Meshes,data.MeshErrors,data.FirstMeshError);
             if(prefab==null) Remember(level);
             RefreshMarks();
             foreach(var node in container.Walk())
@@ -300,7 +309,11 @@ public partial class MainWindow : Window
             }
             Status.Text=(Ui.English?$"Unity {scene.Version}    ·    {parents.Count:N0} objects    ·    {scene.Meshes:N0} meshes    ·    Lights {View.ActiveLights}/{catalogs[5].Count}    ·    Skipped {scene.MeshErrors}    {scene.FirstMeshError}":$"Unity {scene.Version}    ·    {parents.Count:N0} объектов    ·    {scene.Meshes:N0} мешей    ·    Свет {View.ActiveLights}/{catalogs[5].Count}    ·    Пропущено {scene.MeshErrors}    {scene.FirstMeshError}");
         }
-        catch (Exception ex) { Status.Text=ex.Message; }
+        catch (Exception ex)
+        {
+            sceneCache.Retain(scene?.Roots??[]);
+            Status.Text=ex.Message;
+        }
         finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; }
     }
 
@@ -433,6 +446,16 @@ public partial class MainWindow : Window
             Text=text, Margin=new Thickness(0,bold?12:3,4,3), FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,
             Foreground=(Brush)Resources[bold?"Ink":"Secondary"], TextWrapping=TextWrapping.Wrap });
         Label(Ui.Display(node.Name),true);
+        if(levelInfo.TryGetValue(node,out var info))
+        {
+            Label(Ui.English?$"Meshes: {info.Meshes:N0} · Skipped: {info.Errors}":$"Мешей: {info.Meshes:N0} · Пропущено: {info.Errors}");
+            Label(Ui.English
+                ? $"All loaded levels · GPU textures: {View.SceneTextures:N0} (~{View.TextureMiB:N1} MiB including mipmaps)"
+                : $"Все уровни · Текстур на GPU: {View.SceneTextures:N0} (≈{View.TextureMiB:N1} МиБ с mip-уровнями)");
+            var unload=new Button { Content=Ui.English?"Unload level":"Выгрузить уровень" };
+            unload.Click+=(_,_)=>UnloadLevel(node);
+            group.Children.Add(unload);
+        }
         Section("Transform");
         var bounds=View.BoundsOf(node.Walk());
         if (!bounds.IsEmpty) Label((Ui.English?$"XYZ dimensions · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} units":$"Габариты XYZ · {bounds.SizeX:F3} × {bounds.SizeY:F3} × {bounds.SizeZ:F3} ед."));
