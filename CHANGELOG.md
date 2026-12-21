@@ -1,5 +1,17 @@
 # Development
 
+## 1.7.0-preview.3 · Face orientation
+
+- Correct triangle winding when converting Unity axes to Blender. Preserve source vertex normals when available. Negative object and parent scales remain in the hierarchy. The Unreal profile keeps its previous winding correction.
+- FaceOrientation displays both sides with a blue/red legend, including when culling is enabled. Picking follows the diagnostic view.
+- Flip normals is optional and captured per export job. Reversing triangles also reverses custom normals and keeps UVs attached to their vertices.
+
+## 1.7.0-preview.3 · Ориентация граней
+
+- Исправлен порядок вершин при переводе координат Unity в Blender. При наличии вершинных нормалей они передаются в модель. Отрицательный масштаб объектов и родителей сохраняется в иерархии. В профиле Unreal сохранена существующая поправка.
+- FaceOrientation показывает обе стороны граней с цветовой подсказкой даже при включённом отсечении. В этом режиме можно выбирать и обратные стороны.
+- Флажок «Перевернуть нормали» запоминается для каждого нового задания. При перевороте меняются порядок вершин и направление нормалей, сохраняется привязка UV.
+
 ## 1.7.0-preview.2 · Scene statistics and mesh instances
 
 - Select a level or all loaded levels and copy counts of objects, meshes, vertices, triangles, materials, textures, lights, audio clips and mesh errors. Compare unique geometry with all instances.

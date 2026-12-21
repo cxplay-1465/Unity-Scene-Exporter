@@ -138,9 +138,13 @@ internal sealed partial class SceneView : GLControl
         }
         void main() {
             if(pick==-2) { color=vec4(0.15,0.96,1.0,1.0); return; }
+            if(lit==6 && pick<=0) {
+                color=gl_FrontFacing?vec4(0.12,0.32,0.96,1.0):vec4(0.96,0.10,0.08,1.0);
+                return;
+            }
             vec4 base=texture(diffuse,tex);
             if(ignoreAlpha) base.a=1.0;
-            if(base.a<0.03) discard;
+            if(lit!=6 && base.a<0.03) discard;
             if(pick>0) {
                 color=vec4(vec3(pick&255,(pick>>8)&255,(pick>>16)&255)/255.0,1.0);
                 return;
@@ -513,7 +517,7 @@ internal sealed partial class SceneView : GLControl
         // Unity uses clockwise fronts. Reflected transforms reverse triangle winding.
         bool mirrored=false;
         GL.FrontFace(FrontFaceDirection.Cw);
-        if(CullBackFaces)
+        if(CullBackFaces && Mode!=Shading.FaceOrientation)
         {
             GL.Enable(EnableCap.CullFace);
             GL.CullFace(TriangleFace.Back);
@@ -542,7 +546,7 @@ internal sealed partial class SceneView : GLControl
                 opaque=forceOpaque;
                 GL.Uniform1(opaqueLocation,opaque?1:0);
             }
-            if((CullBackFaces || Mode==Shading.Normals) && mirrored!=part.Mirrored)
+            if((CullBackFaces || Mode is Shading.Normals or Shading.FaceOrientation) && mirrored!=part.Mirrored)
             {
                 mirrored=part.Mirrored;
                 GL.FrontFace(mirrored?FrontFaceDirection.Ccw:FrontFaceDirection.Cw);
@@ -578,7 +582,7 @@ internal sealed partial class SceneView : GLControl
         sorted.Clear();
         foreach(var part in alpha) if(Visible(part))
         {
-            if(part.Source?.IgnoreAlpha==true) Submit(part);
+            if(Mode==Shading.FaceOrientation || part.Source?.IgnoreAlpha==true) Submit(part);
             else sorted.Add(part);
         }
         sorted.Sort((a,b)=>b.Depth.CompareTo(a.Depth));

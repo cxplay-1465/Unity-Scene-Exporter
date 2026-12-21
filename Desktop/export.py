@@ -78,14 +78,16 @@ def create_object(node):
         name = ("SK_" if node.get("bones") else "SM_") + (name[3:] if name.startswith(("SM_", "SK_")) else name)
     mesh = bpy.data.meshes.new(name)
     vertices = [unit * (basis @ vector(value)) for value in node["vertices"]]
+    # Only the coordinate conversion is baked into the vertices. Mirrored
+    # object and parent scales remain in the hierarchy and must not flip twice.
+    flip = document.get("flipNormals", False)
+    reverse = (basis.determinant() < 0) != flip
     triangles, slots = [], []
     for slot, part in enumerate(node["parts"]):
         indices = part["indices"]
         for index in range(0, len(indices), 3):
             a, b, c = indices[index:index + 3]
-            # The Unreal basis reflects one axis. Reverse winding before building
-            # loops so face normals match transformed normals and UVs stay attached.
-            triangles.append((a, c, b) if ue else (a, b, c))
+            triangles.append((a, c, b) if reverse else (a, b, c))
             slots.append(slot)
     mesh.from_pydata(vertices, [], triangles)
     for part in node["parts"]:
@@ -112,7 +114,7 @@ def create_object(node):
     mesh.update()
     if len(node["normals"]) == len(vertices):
         mesh.normals_split_custom_set_from_vertices(
-            [basis @ vector(normal) for normal in node["normals"]]
+            [(basis @ vector(normal)) * (-1 if flip else 1) for normal in node["normals"]]
         )
     obj = bpy.data.objects.new(name, mesh)
     if node.get("shapes"):

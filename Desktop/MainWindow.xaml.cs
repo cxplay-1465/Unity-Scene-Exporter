@@ -577,6 +577,8 @@ public partial class MainWindow : Window
     {
         if(Mode.SelectedItem is not Shading shading) return;
         View.Mode=shading;
+        FaceKey.Visibility=shading==Shading.FaceOrientation?Visibility.Visible:Visibility.Collapsed;
+        Hint.Visibility=shading==Shading.FaceOrientation?Visibility.Collapsed:Visibility.Visible;
         MaterialPanel.Visibility=shading is Shading.Scene or Shading.Lit?Visibility.Visible:Visibility.Collapsed;
         UseBaked.Visibility=shading==Shading.Scene?Visibility.Visible:Visibility.Collapsed;
         ExposurePanel.Visibility=View.Mode==Shading.Scene?Visibility.Visible:Visibility.Collapsed;

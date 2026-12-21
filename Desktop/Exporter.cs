@@ -33,7 +33,7 @@ internal static class Exporter
         return value.Length==0?"Object":value;
     }
 
-    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null,bool bindPose=true,bool animations=true,string? textureRoot=null,AnimationSource[]? selectedClips=null)
+    public static string Save(Node root,bool branch,string directory,string blender,bool rig=false,int format=0,bool maps=true,bool lights=true,UnrealOptions? unreal=null,bool bindPose=true,bool animations=true,string? textureRoot=null,AnimationSource[]? selectedClips=null,bool flipNormals=false)
     {
         Directory.CreateDirectory(directory);
         string name=Safe(root.Name);
@@ -116,7 +116,7 @@ internal static class Exporter
                 : null;
             nodes.Add(new {name=n.Name,parent,bones,nativeClips=bones.Length>0 && animations && selectedClips==null?n.NativeClips:null,skinSize=n.Skeleton.Length,weights,shapePaths=n.ShapePaths,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
-                vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?n.BatchNormals??g?.Normals??[]:Array.Empty<Vector3>(),parts});
+                vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=n.BatchNormals??g?.Normals??Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
         }
         try
@@ -124,7 +124,7 @@ internal static class Exporter
             Add(root,-1);
             string json=Path.Combine(temp.FullName,"scene.json");
             using (var stream=File.Create(json))
-                JsonSerializer.Serialize(stream,new {nodes,format,unreal,bindPose,animations,manual=selectedClips!=null,clips=selectedClips?.Cast<object>()??ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
+                JsonSerializer.Serialize(stream,new {nodes,format,unreal,flipNormals,bindPose,animations,manual=selectedClips!=null,clips=selectedClips?.Cast<object>()??ClipSources(sources)},new JsonSerializerOptions { IncludeFields=true,PropertyNamingPolicy=JsonNamingPolicy.CamelCase });
             var start=new ProcessStartInfo(blender) { UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true };
             foreach (var arg in new[]{"--background","--factory-startup","--python-exit-code","1","--python",Path.Combine(AppContext.BaseDirectory,"export.py"),"--",json,output})
                 start.ArgumentList.Add(arg);
