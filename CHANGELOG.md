@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.9 · Animator and experimental Humanoid
+
+- Inspector → Animations follows the nearest serialized Animator controller. Automatic export uses its referenced clips for each primary skin. Explicit selections override that choice. Unresolved controllers retain the skeleton search.
+- Humanoid β uses Avatar paths, axes and limits to convert body and finger muscle tracks to approximate joint rotations for preview, BLEND and FBX. Tested with synthetic muscle data only. Requires mapped bones and a readable clip. No root motion, IK, translation channels or controller transitions.
+- «Анимации» подбирает контроллер ближайшего Animator. Экспорт учитывает его ссылки для каждого основного меша. Ручной выбор клипов имеет приоритет. Если контроллер не найден, остаётся поиск по скелету.
+- Humanoid β приближённо восстанавливает вращения тела и пальцев по Avatar для просмотра и экспорта в BLEND и FBX. Проверено на синтетических мышечных дорожках. Нужны привязанные кости и читаемый клип. Движение корня, IK, смещения и переходы контроллера не реализованы.
+
 ## 1.6.0-preview.8 · Depth and opaque textures
 
 - Depth-writing materials without a Standard shader _Mode now tolerate small compression errors in otherwise opaque alpha channels. Verified both cutouts in Final Hours Demo Menu. Ch01 decals and cobwebs still use blending.

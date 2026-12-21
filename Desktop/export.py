@@ -152,7 +152,7 @@ def paths_for(bones):
     return paths
 
 
-def bindings(file, entry, paths, primary):
+def bindings(file, entry, paths, primary, humans):
     # Unity 2022.3 generic muscle clip, 28-byte GenericBinding records.
     base, size = entry["start"], entry["size"]
     file.seek(base)
@@ -173,16 +173,25 @@ def bindings(file, entry, paths, primary):
     if not 0 < count <= 16384 or offset + 4 + 28 * count > size:
         return
     tracks, index = {}, 0
-    for path, attr, typ in struct.iter_unpack("<II12xI4x", file.read(28 * count)):
+    muscles = {}
+    for path, attr, typ, custom in struct.iter_unpack("<II12xIB3x", file.read(28 * count)):
         width = {1:3, 2:4, 3:3, 4:3}.get(attr) if typ == 4 else 1
-        if not width or typ == 95:
+        if typ == 95 and custom == 8 and 42 <= attr <= 136:
+            muscles[attr] = index
+        if not width:
             return
         key = paths.get(path)
         if key is not None and typ == 4 and attr in (1, 2, 3, 4):
             tracks.setdefault(key, {})[attr] = (index, width)
         index += width
+    if muscles:
+        primary = primary.intersection(humans)
+        for key, spec in humans.items():
+            axes = tuple(muscles.get(c) for c in spec["channels"])
+            if any(i is not None for i in axes):
+                tracks.setdefault(key, {})[95] = (axes, spec)
     matched = primary.intersection(tracks)
-    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] or 4 in tracks[k] for k in matched):
+    if len(matched) < max(2, math.ceil(0.8 * len(primary))) or not any(2 in tracks[k] or 4 in tracks[k] or 95 in tracks[k] for k in matched):
         return
     file.seek(base)
     return name, tracks, decode_curves(file.read(size), start, index)
@@ -236,10 +245,11 @@ def decode_curves(data, start, channels):
     return first, last, rate, sample
 
 
-def write_actions(rig, names, bones, scene, rest, primary):
+def write_actions(rig, names, bones, scene, rest, primary, native):
     if not document.get("animations"):
         return
     paths = paths_for(bones)
+    humans = {key: bone["human"] for key, bone in bones.items() if bone.get("human")}
     data = rig.animation_data_create()
     fps = bpy.context.scene.render.fps
     transforms = {}
@@ -279,6 +289,17 @@ def write_actions(rig, names, bones, scene, rest, primary):
                     t = min(last, first + step/rate)
                     xyz = list(defaults)
                     for attr,(index,width) in track.items():
+                        if attr == 95:
+                            if 2 not in track and 4 not in track:
+                                def quat(field):
+                                    return Quaternion(tuple(width[field][axis] for axis in "wxyz"))
+                                angles = []
+                                for axis, channel in zip("xyz", index):
+                                    v = sample(channel,t) if channel is not None else 0
+                                    angles.append(width["sign"][axis]*abs(v)*width["max" if v>=0 else "min"][axis])
+                                rot = quat("pre") @ Euler(angles, 'ZXY').to_quaternion() @ quat("post").conjugated()
+                                xyz[1] = (rot.x, rot.y, rot.z, rot.w)
+                            continue
                         components = tuple(sample(index+j,t) for j in range(width))
                         if attr == 4:
                             if 2 not in track:
@@ -313,12 +334,14 @@ def write_actions(rig, names, bones, scene, rest, primary):
     bake("Scene Pose", {})
     by_file = defaultdict(list)
     for entry in document["clips"]:
+        if native and entry.get("key") not in native:
+            continue
         by_file[entry["path"]].append(entry)
     for path, entries in by_file.items():
         with open(path, "rb") as file:
             for entry in entries:
                 try:
-                    clip = bindings(file, entry, paths, primary)
+                    clip = bindings(file, entry, paths, primary, humans)
                     if clip:
                         bake(*clip)
                 except (ValueError, IndexError, struct.error, OverflowError) as error:
@@ -380,7 +403,8 @@ def attach_rig(parts):
         obj.parent = rig
         obj.matrix_parent_inverse = inverse
         obj.matrix_basis = world
-    write_actions(rig,names,bones,scene,rest,{b["id"] for b in parts[0][1]["bones"]})
+    write_actions(rig,names,bones,scene,rest,{b["id"] for b in parts[0][1]["bones"]},
+                  set(parts[0][1].get("nativeClips") or []))
     rig.select_set(False)
 
 

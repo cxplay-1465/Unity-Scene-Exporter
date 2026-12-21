@@ -19,10 +19,12 @@ public partial class MainWindow
         public HashSet<(string File,long Id)>? ControllerRefs;
         public int Matched,Total;
         public bool Rotates;
+        bool? humanoid;
+        public bool Humanoid=>humanoid??=Bindings?.Any(x=>x.Attribute==95)==true;
         public bool Compatible=>Rotates && Matched>=2 && Matched*5>=Total*4;
-        public string Caption=>Total==0?Kind:
+        public string Caption=>(Humanoid?"Humanoid β · ":"")+(Total==0?Kind:
             Bindings is not {Length:>0} ? (Ui.English?"Unsupported":"Нет поддержки"):
-            $"{(Compatible?"":"⚠ ")}{100*Matched/Total}% · {Matched}/{Total}";
+            $"{(Compatible?"":"⚠ ")}{100*Matched/Total}% · {Matched}/{Total}");
         public long Renderer;
         public string Hint=>Display+"\n"+Kind+" · "+Source;
         public string Badge=>Kind switch {
@@ -152,7 +154,7 @@ public partial class MainWindow
         var refs=clips?(ControllerFilter.SelectedItem as ControllerOption)?.Clips:null;
         foreach(var h in library.Where(h=>h.Kind=="AnimationClip"))
         {
-            h.Total=rig?.Total??0;
+            h.Total=rig?.Coverage(h)??0;
             (h.Matched,h.Rotates)=rig?.Score(h)??default;
         }
         var q=Query.Text.Trim();
@@ -231,20 +233,22 @@ public partial class MainWindow
             if(Character() is RigGroup group)
             {
                 var match=group.Score(hit);
-                if(match.Rotation && match.Count>=2 && (match.Count*5>=group.Total*4 ||
+                var total=group.Coverage(hit);
+                if(match.Rotation && match.Count>=2 && (match.Count*5>=total*4 ||
                     (RigOnly.IsChecked==true && IncludePartial.IsChecked==true)))
                     Watch.Visibility=Visibility.Visible;
-                ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{group.Total}";
-                if(match.Count<group.Total)
+                ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{total}";
+                if(match.Count<total)
                     ResourceInfo.Text+=Ui.English?"\nPartial bone match. Check the controller before export.":"\nЧасть костей не совпала. Проверьте контроллер перед экспортом.";
             }
+            if(hit.Humanoid) ResourceInfo.Text+=Ui.English?"\nExperimental Humanoid · Avatar required · no IK or root motion":"\nHumanoid β · нужен Avatar · без IK и движения корня";
             var key=(Path.GetFileName(hit.File).ToUpperInvariant(),hit.Id);
             var controllers=ControllerFilter.Items.OfType<ControllerOption>()
                 .Where(c=>c.Clips?.Contains(key)==true).Select(c=>c.Label).ToArray();
             if(controllers.Length>0) ResourceInfo.Text+="\n"+string.Join("\n",controllers);
             UpdateClipButtons();
             SaveResource.Visibility=Visibility.Visible;
-            ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. Empty selection searches all compatible clips.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора ищутся все совместимые клипы.";
+            ResourceInfo.Text+=Ui.English?"\nSelect clips before queuing a rig. With no selection, export uses the native controller when available.":"\nВыберите клипы перед добавлением рига в очередь. Без выбора экспорт использует родной контроллер, если он найден.";
             return;
         }
         if(hit.Kind=="AnimatorController")

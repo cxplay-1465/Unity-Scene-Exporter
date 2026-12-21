@@ -11,7 +11,7 @@ namespace UnitySceneExporter;
 public partial class MainWindow
 {
     // Path identifiers used by Unity Generic bindings are UTF-8 CRC32 values.
-    static uint PathId(string path)
+    internal static uint PathId(string path)
     {
         uint crc=uint.MaxValue;
         foreach(byte b in Encoding.UTF8.GetBytes(path))
@@ -67,8 +67,9 @@ public partial class MainWindow
             uint path=r.ReadUInt32(), attr=r.ReadUInt32();
             stream.Position+=12;
             uint type=r.ReadUInt32();
-            stream.Position+=4;
-            if(type==95) return [];
+            int custom=r.ReadByte();
+            stream.Position+=3;
+            if(type==95 && custom==8 && attr is >=42 and <=136) tracks.Add((attr,95));
             if(type==4 && attr is 1 or 2 or 3 or 4) tracks.Add((path,attr));
         }
         return tracks.ToArray();
@@ -79,10 +80,18 @@ public partial class MainWindow
         public Node Main=>main;
         public Node[] Parts=>parts;
         readonly Dictionary<uint,Node?> paths=RigPaths(main);
-        public int Total {get;}=Joints(main).Count;
+        readonly HashSet<Node> joints=Joints(main);
+        public int Total=>joints.Count;
+        public int Coverage(Hit clip)=>clip.Humanoid?joints.Count(j=>j.Human!=null):Total;
         public (int Count,bool Rotation) Score(Hit clip)
         {
             if(clip.Bindings==null) return default;
+            if(clip.Humanoid)
+            {
+                var muscleIds=clip.Bindings.Where(x=>x.Attribute==95).Select(x=>(int)x.Path).ToHashSet();
+                int count=joints.Count(j=>j.Human?.Channels.Any(muscleIds.Contains)==true);
+                return (count,count>0);
+            }
             var found=new HashSet<Node>();
             bool rotation=false;
             foreach(var (path,attr) in clip.Bindings)
@@ -122,12 +131,12 @@ public partial class MainWindow
         return new RigGroup(parts.MaxBy(n=>n.Skeleton.Length)??main,parts);
     }
 
-    sealed record ControllerOption(string Label,HashSet<(string File,long Id)>? Clips)
+    sealed record ControllerOption(string Label,HashSet<(string File,long Id)>? Clips,(string File,long Id)? Key=null)
     {
         public override string ToString()=>Label;
     }
 
-    static HashSet<(string File,long Id)> ControllerClips(AssetFile owner,Entry entry)
+    internal static HashSet<(string File,long Id)> ControllerClips(AssetFile owner,Entry entry)
     {
         var result=new HashSet<(string,long)>();
         if(entry.Size<32 || entry.Size>16777216) return result;
@@ -155,15 +164,27 @@ public partial class MainWindow
     {
         var options=new List<ControllerOption>{new(Ui.English?"All controllers":"Все контроллеры",null)};
         foreach(var h in hits.Where(h=>h.ControllerRefs?.Count>0))
-            options.Add(new($"{h.Name} · {Path.GetFileName(h.File)} #{h.Id}",h.ControllerRefs));
+            options.Add(new($"{h.Name} · {Path.GetFileName(h.File)} #{h.Id}",h.ControllerRefs,(Path.GetFileName(h.File).ToUpperInvariant(),h.Id)));
         ControllerFilter.ItemsSource=options;
+        SelectController();
+    }
+
+    void SelectController()
+    {
+        if(ControllerFilter.Items.Count==0) return;
+        if(Character()?.Main.Controller is {} key && ControllerFilter.Items.OfType<ControllerOption>()
+            .FirstOrDefault(c=>c.Key==key) is {} match)
+        {
+            ControllerFilter.SelectedItem=match;
+            return;
+        }
         ControllerFilter.SelectedIndex=0;
     }
 
     void InspectClips(object sender,RoutedEventArgs e)
     {
         Go("Global");
-        ControllerFilter.SelectedIndex=0;
+        SelectController();
         IncludePartial.IsChecked=false;
         RigOnly.IsChecked=true;
         FilterRig(sender,e);

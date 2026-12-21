@@ -93,7 +93,7 @@ internal static class Exporter
                 var local=joint.World*inverse;
                 return (object)new {id=Id(joint),name=joint.Name,parent=joint.BoneParent==null?-1:Id(joint.BoneParent),
                     scene=Matrix(local),rest=Matrix(rest.GetValueOrDefault(joint,local)),
-                    joint.Position,joint.Rotation,joint.Scale};
+                    joint.Position,joint.Rotation,joint.Scale,joint.Human};
             }).ToArray();
         }
         void Add(Node n,int parent)
@@ -114,7 +114,7 @@ internal static class Exporter
                 ? g.Influences.Select(row=>row.Where(w=>w.Weight>0 && w.Bone>=0 && w.Bone<n.Skeleton.Length)
                     .Select(w=>new {bone=Id(n.Skeleton[w.Bone]),weight=w.Weight}).ToArray()).ToArray()
                 : null;
-            nodes.Add(new {name=n.Name,parent,bones,skinSize=n.Skeleton.Length,weights,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
+            nodes.Add(new {name=n.Name,parent,bones,nativeClips=bones.Length>0 && animations && selectedClips==null?n.NativeClips:null,skinSize=n.Skeleton.Length,weights,shapes=g?.Shapes,light=lights?n.Light:null,skipJoint=n.IsBone && g==null && parent>=0,position=parent<0?Vector3.Zero:n.Position,
                 rotation=branch?n.Rotation:Quaternion.Identity,scale=branch?n.Scale:Vector3.One,
                 vertices,uv=g?.UV??[],uv2=unreal!=null?n.BatchUV2??g?.UV2??[]:Array.Empty<Vector2>(),normals=unreal!=null?n.BatchNormals??g?.Normals??[]:Array.Empty<Vector3>(),parts});
             if (branch) foreach (var child in n.Children) Add(child,index);
@@ -159,9 +159,9 @@ internal static class Exporter
             try { asset=new AssetFile(path); }
             catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException) { continue; }
             using(asset)
-                foreach(var e in asset.Entries.Values)
+                foreach(var (id,e) in asset.Entries)
                     if(e.Type==74 && e.Size is >1400 and <=67108864)
-                        yield return new {path,e.Start,e.Size};
+                        yield return new {path,e.Start,e.Size,key=Path.GetFileName(path).ToUpperInvariant()+"#"+id};
         }
     }
 }

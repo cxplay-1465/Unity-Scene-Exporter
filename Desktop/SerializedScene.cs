@@ -132,6 +132,9 @@ internal sealed class AssetFile : IDisposable
 internal sealed class Node
 {
     public long Id, Transform, Parent;
+    public (string File,long Id)? Controller;
+    public HumanJoint? Human;
+    public string[]? NativeClips;
     public string Name = "";
     public bool Active = true;
     public bool ActiveInHierarchy = true;
@@ -193,6 +196,8 @@ internal sealed class SceneData
         using var resources = new Resources(Path.GetDirectoryName(path)!,file,sharedImages);
         var only=prefab.HasValue?new PrefabIndex(file).Tree(prefab.Value):null;
         var baked=resources.Lightmaps();
+        var avatars=new Dictionary<Node,Reference>();
+        var animatorControllers=new Dictionary<Node,Reference>();
         var nodes = new Dictionary<long, Node>();
         foreach (var (id, entry) in file.Entries)
         {
@@ -209,9 +214,19 @@ internal sealed class SceneData
             {
                 if (component.File != 0 || !file.Entries.TryGetValue(component.Id, out var item)) continue;
                 node.Components.Add(item.Type);
-                if (item.Type is not (4 or 224 or 33 or 23 or 137 or 82 or 108)) continue;
+                if (item.Type is not (4 or 224 or 33 or 23 or 137 or 82 or 108 or 95)) continue;
                 using var cr = file.Object(item);
                 AssetFile.Pointer(cr);
+                if(item.Type==95)
+                {
+                    if(item.Size<40) continue;
+                    cr.BaseStream.Position=16;
+                    var avatar=AssetFile.Pointer(cr);
+                    var controller=AssetFile.Pointer(cr);
+                    if(avatar.Id!=0 && avatar.File>=0 && avatar.File<=file.External.Count) avatars[node]=avatar;
+                    animatorControllers[node]=controller;
+                    continue;
+                }
                 if (item.Type == 108)
                 {
                     node.Light = SceneLight.Read(cr, !(file.Unity6 || file.Version.StartsWith("2019.1.") || file.Version.StartsWith("2019.2.")));
@@ -421,6 +436,56 @@ internal sealed class SceneData
         foreach(var joint in nodes.Values.Where(n=>n.IsBone))
             if(transforms.TryGetValue(joint.Parent,out var parent) && parent.IsBone)
                 joint.BoneParent=parent;
+        var controllers=new Dictionary<Reference,string[]>();
+        foreach(var mesh in nodes.Values.Where(x=>x.Skeleton.Length>0))
+        {
+            var anchor=mesh;
+            int depth=0;
+            while(++depth<=256 && !animatorControllers.ContainsKey(anchor) && transforms.TryGetValue(anchor.Parent,out var parent) && parent!=anchor)
+                anchor=parent;
+            if(!animatorControllers.TryGetValue(anchor,out var key) || key.Id==0 ||
+                key.File<0 || key.File>file.External.Count) continue;
+            mesh.Controller=((key.File==0?Path.GetFileName(path):file.External[key.File-1]).ToUpperInvariant(),key.Id);
+            if(!controllers.TryGetValue(key,out var refs))
+            {
+                controllers[key]=[];
+                try
+                {
+                    var src=resources.Owner(file,key);
+                    if(!src.Entries.TryGetValue(key.Id,out var entry) || entry.Type!=91) continue;
+                    refs=controllers[key]=MainWindow.ControllerClips(src,entry)
+                        .Select(p=>p.File+"#"+p.Id).ToArray();
+                }
+                catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+                { continue; }
+            }
+            mesh.NativeClips=refs;
+        }
+        var cache=new Dictionary<Reference,Dictionary<uint,HumanJoint>>();
+        foreach(var (anchor,ptr) in avatars)
+        {
+            if(!cache.TryGetValue(ptr,out var jointsByPath))
+            {
+                cache[ptr]=[];
+                try
+                {
+                    var src=resources.Owner(file,ptr);
+                    if(!src.Entries.TryGetValue(ptr.Id,out var entry) || entry.Type!=90) continue;
+                    using var reader=src.Object(entry);
+                    cache[ptr]=jointsByPath=HumanJoint.Read(reader);
+                }
+                catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+                { continue; }
+            }
+            if(jointsByPath.Count==0) continue;
+            void Bind(Node bone,string relative)
+            {
+                if(jointsByPath.TryGetValue(MainWindow.PathId(relative),out var human)) bone.Human=human;
+                foreach(var child in bone.Children)
+                    if(!avatars.ContainsKey(child)) Bind(child,relative+"/"+child.Name);
+            }
+            foreach(var child in anchor.Children) Bind(child,child.Name);
+        }
         return result;
     }
 

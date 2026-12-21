@@ -11,6 +11,7 @@ internal sealed class MotionClip
     readonly record struct Key(float Time,float A,float B,float C,float Value);
     readonly record struct Track(uint Path,int Attribute,int First);
     readonly List<Track> tracks=[];
+    readonly Dictionary<int,int> muscles=[];
     readonly List<Key>[] curves;
     readonly float[] dense,constants;
     readonly int width,frames;
@@ -38,8 +39,10 @@ internal sealed class MotionClip
             int attr=r.ReadInt32();
             s.Position+=12;
             int type=r.ReadInt32();
-            s.Position+=4;
-            if(type==95 || (type==4 && attr is <1 or >4)) throw new NotSupportedException();
+            int custom=r.ReadByte();
+            s.Position+=3;
+            if(type==95 && custom==8 && attr is >=42 and <=136) muscles[attr]=channels;
+            if(type==4 && attr is <1 or >4) throw new NotSupportedException();
             if(type==4) tracks.Add(new(path,attr,channels));
             channels+=type!=4?1:attr==2?4:3;
         }
@@ -114,6 +117,7 @@ internal sealed class MotionClip
             public int P=-1,Q=-1,E=-1,S=-1;
             public Matrix4x4 Base,World;
             public Joint? Parent;
+            public int[]? Muscle;
         }
         readonly List<Joint> joints=[];
         readonly Joint[] skin;
@@ -132,6 +136,11 @@ internal sealed class MotionClip
                 if(lookup.TryGetValue(b,out var existing)) return existing;
                 var j=new Joint(b);
                 lookup.Add(b,j);
+                if(motion.muscles.Count>0 && b.Human is {} human)
+                {
+                    var indices=human.Channels.Select(c=>motion.muscles.GetValueOrDefault(c,-1)).ToArray();
+                    if(indices.Any(i=>i>=0)) j.Muscle=indices;
+                }
                 if(b.BoneParent!=null) j.Parent=Get(b.BoneParent);
                 else
                 {
@@ -171,6 +180,11 @@ internal sealed class MotionClip
                     var degrees=V(j.E);
                     const float rad=MathF.PI/180;
                     q=Quaternion.CreateFromYawPitchRoll(degrees.Y*rad,degrees.X*rad,degrees.Z*rad);
+                }
+                if(j.Muscle is {} indices && j.Q<0 && j.E<0)
+                {
+                    float M(int axis)=>indices[axis]<0?0:clip.Sample(indices[axis],t);
+                    q=b.Human!.Evaluate(new(M(0),M(1),M(2)));
                 }
                 var local=Local(j.P<0?b.Position:V(j.P),q.LengthSquared()>1e-10f?Quaternion.Normalize(q):b.Rotation,j.S<0?b.Scale:V(j.S));
                 j.World=local*(j.Parent?.World??j.Base);
