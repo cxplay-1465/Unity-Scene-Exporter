@@ -512,7 +512,7 @@ internal sealed partial class SceneView : GLControl
         picked.Clear();
         bool Visible(Part part)
         {
-            if(PreviewNode!=null ? part.Owner!=PreviewNode : IsHidden(part.Owner)) return false;
+            if(PreviewNode!=null ? part.Owner!=PreviewNode : OutsideMotion(part.Owner) || IsHidden(part.Owner)) return false;
             var v=part.Center-eye;
             float z=part.Depth=Vector3.Dot(forward,v);
             if(animated.ContainsKey(part.Owner)) return true;

@@ -109,6 +109,34 @@ internal sealed class MotionClip
         return a+(b-a)*(f-frame);
     }
 
+    bool xyz;
+    static Quaternion Euler(Vector3 degrees,bool xyz)
+    {
+        var v=degrees*(MathF.PI/180);
+        return xyz ? Quaternion.CreateFromAxisAngle(Vector3.UnitZ,v.Z)*
+            Quaternion.CreateFromAxisAngle(Vector3.UnitY,v.Y)*Quaternion.CreateFromAxisAngle(Vector3.UnitX,v.X)
+            : Quaternion.CreateFromYawPitchRoll(v.Y,v.X,v.Z);
+    }
+
+    // Player bindings omit rotation order. Choose once for the whole skeleton,
+    // never independently per limb, mesh or frame.
+    public void ChooseOrder(Dictionary<uint,Node?> paths)
+    {
+        float gain=0;
+        foreach(var track in tracks)
+        {
+            if(track.Attribute!=4 || paths.GetValueOrDefault(track.Path) is not Node bone) continue;
+            foreach(float t in new[]{first,first+Duration*.5f,first+Duration})
+            {
+                int i=track.First;
+                var angles=new Vector3(Sample(i,t),Sample(i+1,t),Sample(i+2,t));
+                float Fit(bool order)=>MathF.Abs(Quaternion.Dot(bone.Rotation,Euler(angles,order)));
+                gain+=Fit(true)-Fit(false);
+            }
+        }
+        xyz=gain>.05f;
+    }
+
     public sealed class Pose
     {
         sealed class Joint(Node node)
@@ -175,12 +203,7 @@ internal sealed class MotionClip
                 var b=j.Bone;
                 var q=j.Q<0?b.Rotation:new Quaternion(V(j.Q),clip.Sample(j.Q+3,t));
                 if(j.E>=0 && j.Q<0)
-                {
-                    // Unity applies Euler rotations around Z, X, then Y.
-                    var degrees=V(j.E);
-                    const float rad=MathF.PI/180;
-                    q=Quaternion.CreateFromYawPitchRoll(degrees.Y*rad,degrees.X*rad,degrees.Z*rad);
-                }
+                    q=Euler(V(j.E),clip.xyz);
                 if(j.Muscle is {} indices && j.Q<0 && j.E<0)
                 {
                     float M(int axis)=>indices[axis]<0?0:clip.Sample(indices[axis],t);

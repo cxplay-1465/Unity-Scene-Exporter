@@ -275,6 +275,19 @@ def write_actions(rig, names, bones, scene, rest, primary, native):
         steps = round((last-first)*rate)
         if steps * len(tracks) > 2000000:
             raise ValueError("clip too large")
+        # Mirror MotionClip.ChooseOrder using the same samples and scene rotations.
+        gain = 0.0
+        for key, track in tracks.items():
+            if 4 not in track:
+                continue
+            index, _ = track[4]
+            q = transforms[key][2][1]
+            reference = Quaternion((q[3], *q[:3]))
+            for t in (first, (first+last)/2, last):
+                angles = tuple(math.radians(sample(index+j, t)) for j in range(3))
+                gain += abs(reference.dot(Euler(angles, 'XYZ').to_quaternion()))
+                gain -= abs(reference.dot(Euler(angles, 'ZXY').to_quaternion()))
+        order = 'XYZ' if gain > 0.05 else 'ZXY'
         action = bpy.data.actions.new(title)
         action.use_fake_user = True
         slot = action.slots.new('OBJECT', rig.name)
@@ -303,7 +316,7 @@ def write_actions(rig, names, bones, scene, rest, primary, native):
                         components = tuple(sample(index+j,t) for j in range(width))
                         if attr == 4:
                             if 2 not in track:
-                                rot = Euler(tuple(map(math.radians, components)), 'ZXY').to_quaternion()
+                                rot = Euler(tuple(map(math.radians, components)), order).to_quaternion()
                                 xyz[1] = (rot.x, rot.y, rot.z, rot.w)
                         else:
                             xyz[attr-1] = components

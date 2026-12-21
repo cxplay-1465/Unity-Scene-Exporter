@@ -1,5 +1,12 @@
 # Development
 
+## 1.6.0-preview.10 · Isolated animation playback
+
+- Solo rig defaults on during playback. It isolates the animated skins and suppresses inactive variants and shadow casters when active meshes are available. Toggle it off for scene context. The export selection stays unchanged.
+- Generic Euler tracks now compare XYZ and ZXY against reference joint rotations at the start, midpoint and end. The preview and Blender exporter keep one order throughout the clip. This is a heuristic. Verified Run and Attack_V1_New on Audrey in BLEND and FBX.
+- «Только риг» включён по умолчанию во время просмотра клипа. Скройте окружение, неактивные варианты и теневые копии или верните всю сцену одним переключателем. Состав экспорта сохраняется.
+- Для дорожек Эйлера Generic просмотрщик и экспортёр выбирают XYZ или ZXY по близости к исходным поворотам костей в трёх точках клипа. Порядок определяется приближённо. Проверены Run и Attack_V1_New у Одри в BLEND и FBX.
+
 ## 1.6.0-preview.9 · Animator and experimental Humanoid
 
 - Inspector → Animations follows the nearest serialized Animator controller. Automatic export uses its referenced clips for each primary skin. Explicit selections override that choice. Unresolved controllers retain the skeleton search.

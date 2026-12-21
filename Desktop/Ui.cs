@@ -15,6 +15,8 @@ internal static class Ui
         resources["PartialLabel"]=English?"Show potentially incompatible clips":"Показать потенциально несовместимые";
         resources["InspectorClipsLabel"]=English?"Animations":"Анимации";
         resources["WatchClip"]=English?"▶ Play in Scene":"▶ Воспроизвести в сцене";
+        resources["SoloLabel"]=English?"Solo rig":"Только риг";
+        resources["SoloTip"]=English?"Preview active skinned parts without shadow copies. Does not affect export.":"Показывать активные меши рига без теневых копий. На экспорт не влияет.";
         resources["BonesLabel"]=English?"Skeleton":"Скелет";
         resources["BackFrame"]=English?"Previous frame":"Предыдущий кадр";
         resources["NextFrame"]=English?"Next frame":"Следующий кадр";

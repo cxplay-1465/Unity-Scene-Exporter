@@ -141,6 +141,7 @@ internal sealed class Node
     public Quaternion WorldRotation = Quaternion.Identity;
     public SceneLight? Light;
     public bool Visible;
+    public bool ShadowsOnly;
     public Map? BakedMap;
     public System.Windows.Media.Imaging.BitmapSource? Baked;
     public Vector4 LightST;
@@ -243,6 +244,7 @@ internal sealed class SceneData
                 if (item.Type is 23 or 137)
                 {
                     node.Visible=cr.ReadBoolean();
+                    node.ShadowsOnly=cr.ReadByte()==3;
                     cr.BaseStream.Position = file.MaterialsOffset - 36;
                     int lightIndex=cr.ReadUInt16();
                     cr.ReadUInt16();

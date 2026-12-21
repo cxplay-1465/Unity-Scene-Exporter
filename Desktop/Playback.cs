@@ -16,6 +16,23 @@ internal sealed partial class SceneView
     readonly Dictionary<Node,SkinPreview> animated=new();
     int lineArray,lineBuffer;
     public bool ShowBones;
+    HashSet<Node>? soloParts;
+    public void SoloMotion(bool enabled,Node? selected)
+    {
+        soloParts=null;
+        if(enabled && HasMotion)
+        {
+            var candidates=animated.Keys.Where(n=>!IsHidden(n)).ToArray();
+            var active=candidates.Where(n=>n.ActiveInHierarchy && !n.ShadowsOnly).ToHashSet();
+            if(active.Count==0) active=candidates.Where(n=>!n.ShadowsOnly).ToHashSet();
+            if(active.Count==0) active=candidates.ToHashSet();
+            if(selected!=null && animated.ContainsKey(selected) && !selected.ShadowsOnly)
+                active.Add(selected);
+            soloParts=active;
+        }
+        Invalidate();
+    }
+    bool OutsideMotion(Node n)=>soloParts!=null && !soloParts.Contains(n);
 
     public void BeginMotion(Node owner,MotionClip.Pose pose)
     {
@@ -61,6 +78,7 @@ internal sealed partial class SceneView
         MakeCurrent();
         foreach(var (n,p) in animated) UploadMotion(n,p.Original);
         animated.Clear();
+        soloParts=null;
         Invalidate();
     }
 
@@ -81,7 +99,7 @@ internal sealed partial class SceneView
         GL.Uniform1(pickLocation,-2);
         foreach(var (n,p) in animated)
         {
-            if(IsHidden(n) || p.Pose.Lines.Length==0) continue;
+            if(OutsideMotion(n) || IsHidden(n) || p.Pose.Lines.Length==0) continue;
             var lines=p.Pose.Lines;
             GL.BufferData(BufferTarget.ArrayBuffer,lines.Length*12,lines,BufferUsageHint.StreamDraw);
             GL.DrawArrays(PrimitiveType.Lines,0,lines.Length);
@@ -110,12 +128,14 @@ public partial class MainWindow
             if(request!=motionRequest || selected!=owner || !ReferenceEquals(Results.SelectedItem,hit) || page!="Global") return;
             var group=Character();
             if(group==null) return;
+            clip.ChooseOrder(RigPaths(group.Parts));
             foreach(var n in group.Parts.Where(n=>n.BindGeometry!=null))
             {
                 var paths=RigPaths(n);
                 View.BeginMotion(n,new MotionClip.Pose(clip,n,paths));
             }
             if(!View.HasMotion) throw new InvalidOperationException(Ui.English?"No compatible visible mesh":"Нет совместимого меша для просмотра");
+            View.SoloMotion(SoloToggle.IsChecked==true,owner);
             motion=clip;
             Go("Scene");
             Timeline.Visibility=Visibility.Visible;
@@ -188,6 +208,7 @@ public partial class MainWindow
         catch(Exception ex) { StopMotion(); Status.Text=ex.Message; }
     }
     void Scrub(object sender,RoutedPropertyChangedEventArgs<double> e)=>ShowTime(e.NewValue);
+    void ToggleSolo(object sender,RoutedEventArgs e)=>View.SoloMotion(SoloToggle.IsChecked==true,selected);
     void ToggleBones(object sender,RoutedEventArgs e)
     {
         View.ShowBones=BonesToggle.IsChecked==true;

@@ -22,11 +22,12 @@ public partial class MainWindow
         return ~crc;
     }
 
-    static Dictionary<uint,Node?> RigPaths(Node owner)
+    static Dictionary<uint,Node?> RigPaths(Node owner)=>RigPaths([owner]);
+    static Dictionary<uint,Node?> RigPaths(IEnumerable<Node> owners)
     {
         var paths=new Dictionary<uint,Node?>();
         var joints=new HashSet<Node>();
-        foreach(var bone in owner.Skeleton)
+        foreach(var bone in owners.SelectMany(n=>n.Skeleton))
             for(Node? n=bone;n!=null && joints.Add(n);n=n.BoneParent) {}
         foreach(var joint in joints)
         {
