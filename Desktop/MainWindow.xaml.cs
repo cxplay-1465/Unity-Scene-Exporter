@@ -232,12 +232,15 @@ public partial class MainWindow : Window
 
     void Open(string path,bool globalOnly=false)
     {
+        if(!Scenes.IsEnabled) return;
         try
         {
             var names=Directory.EnumerateFiles(path,"level*").Select(Path.GetFileName)
                 .Where(n=>n!=null && int.TryParse(n.AsSpan(5),out _)).OrderBy(n=>int.Parse(n![5..])).ToList();
             if(names.Count==0 && !Directory.EnumerateFiles(path,"*.assets").Any())
                 throw new InvalidDataException(Ui.English?"No levels or assets found.":"Нет уровней или файлов .assets.");
+            // Detach the old selection even when the new game uses identical level names.
+            Scenes.SelectedIndex=-1;
             Go("Scene");
             Additive.IsChecked=false;
             CheckGameVersion(path,names.FirstOrDefault());
@@ -248,7 +251,8 @@ public partial class MainWindow : Window
             Scenes.ItemsSource=names.Select(n=>new Level(n!,titles.ElementAtOrDefault(int.Parse(n![5..])))).ToArray();
             if(globalOnly || names.Count==0)
             {
-                Scenes.SelectedIndex=-1;
+                StopMotion();
+                player.Close();
                 ClearViewport();
                 selected=null;
                 View.Selection=null;
@@ -344,7 +348,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             sceneCache.Retain(scene?.Roots??[]);
-            Status.Text=ex.Message;
+            // Allow selecting the failed level again without switching games.
+            if(prefab==null && !loaded.Contains(level.File)) Scenes.SelectedIndex=-1;
+            Status.Text=(Ui.English?"Could not load ":"Не удалось загрузить ")+level.File+" · "+ex.Message;
         }
         finally { if(!busy) Progress.Visibility=Visibility.Collapsed; Browse.IsEnabled=Scenes.IsEnabled=Additive.IsEnabled=true; StatsButton.IsEnabled=levelInfo.Count>0; }
     }

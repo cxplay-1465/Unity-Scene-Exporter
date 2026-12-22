@@ -1,5 +1,15 @@
 # Development
 
+## 1.7.0-preview.7 · Loading fixes
+
+- Failed level loads now identify the file and clear the failed selection so the same level can be retried immediately. The scanner reports common file and format errors with exit code 1.
+- Reset the previous level before opening another game, including games with identical level names. Prevent overlapping opens and stop animation and audio when entering library-only mode.
+
+## 1.7.0-preview.7 · Исправления загрузки
+
+- При ошибке загрузки показывается имя файла. Тот же уровень можно выбрать повторно сразу после исправления файла. Сканер сообщает об ошибках чтения и формата с кодом выхода 1.
+- При смене игры сбрасывается выбор уровня, даже если его имя совпадает. Устранена возможность одновременного открытия двух игр. При открытии библиотеки без сцены останавливаются анимация и звук.
+
 ## 1.7.0-preview.6 · Experimental Unity versions
 
 - Try loading scenes and prefab hierarchies from unverified Unity versions. A dismissible banner shows the version when opening a game, including library-only mode. The command-line scanner warns on stderr.
