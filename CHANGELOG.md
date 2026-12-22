@@ -1,5 +1,15 @@
 # Development
 
+## 1.7.0-preview.6 · Experimental Unity versions
+
+- Try loading scenes and prefab hierarchies from unverified Unity versions. A dismissible banner shows the version when opening a game, including library-only mode. The command-line scanner warns on stderr.
+- Correct the Unity 2021.3 texture header offset for texture previews and export. File format, size and object boundary checks still apply.
+
+## 1.7.0-preview.6 · Экспериментальная загрузка
+
+- При открытии игры с непроверенной версией Unity появляется предупреждение. Загрузка сцен и префабов продолжается автоматически. Закрытое предупреждение для той же версии не повторяется до следующего открытия игры.
+- Исправлено чтение текстур Unity 2021.3 для просмотра и экспорта. Проверки формата файлов, размеров и границ объектов сохранены.
+
 ## 1.7.0-preview.5 · Game library selection
 
 - Fixed a stale selection when switching from a scored AnimationClip to Timeline or another category. Changing rig compatibility no longer breaks the association between a tile, its details and the action button.

@@ -66,7 +66,7 @@ If a texture uses alpha for other data and the mesh looks transparent, enable **
 
 ## Compatibility
 
-Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Experimental Unity 2019.1–2019.4 scene support was tested on synthetic fixtures and Bendy Final Hours Demo (2019.4.17f1). All three demo scenes loaded. Ch02 was also verified in Blender via BLEND and FBX. Animation decoding for 2019 is unverified. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other layouts, bundles and runtime-generated content are outside the current loader's scope.
+Requires OpenGL 3.3. Targets unpacked Windows player data from Unity 2022.3 and 6000.4. Experimental Unity 2019.1–2019.4 scene support was tested on synthetic fixtures and Bendy Final Hours Demo (2019.4.17f1). All three demo scenes loaded. Ch02 was also verified in Blender via BLEND and FBX. Animation decoding for 2019 is unverified. Tested with builds using 2022.3.62f2 and 6000.4.1f1. Other Unity versions open experimentally with a dismissible warning. Loading may fail or omit objects. The loader still requires little-endian serialized files in formats 17–22. Bundles and runtime-generated content are outside its scope.
 
 The preview approximates shaders using base textures and mip levels. Export uses full-resolution base textures and UV0. Supported texture formats include Alpha8, RGBA32, BGRA32, DXT1, DXT5 and BC7. By default skinned meshes export as static geometry with the scene pose baked where supported. Terrain and game logic are outside this release. Audio playback depends on Windows codecs.
 
@@ -85,6 +85,8 @@ For a scene summary without opening the window, run `dotnet dist/UnitySceneExpor
 For bug reports, include the viewer version, Unity build version, level number, steps to reproduce and the status message. Please omit game files and personal paths.
 
 ## Русская инструкция
+
+При открытии непроверенной версии Unity появится предупреждение. Загрузка продолжится автоматически. Некоторые объекты могут отсутствовать, а несовместимые файлы могут не открыться. Поддерживаются сериализованные файлы форматов 17–22 с порядком байтов little-endian.
 
 В разделе **Вся игра → Катсцены · Timeline** ищите по названию Timeline, дорожки, объекта или компонента. Выберите карточку и нажмите «Скопировать привязки» для получения списка. Первая строка открывает иерархию постановки, остальные позволяют выбрать объект дорожки. При открытии текущая сцена заменяется. В конце списка показаны префабы, найденные только по имени. Если цель не сохранена, игра может назначать её при запуске. Просмотр не запускает скрипты и не воспроизводит Timeline целиком.
 

@@ -161,7 +161,8 @@ internal sealed class Resources(string directory, AssetFile scene, SceneCache? s
         int width=t.ReadInt32(), height=t.ReadInt32();
         t.BaseStream.Position += asset.Unity2019 ? 4 : 8;
         int format=t.ReadInt32();
-        t.BaseStream.Position += asset.Unity2019 ? 52 : 60;
+        // 2021.3 has the platform blob but no extra mip-limit group fields.
+        t.BaseStream.Position += asset.Unity2019 || asset.Version.StartsWith("2021.3.",StringComparison.Ordinal) ? 52 : 60;
         if (!asset.Unity2019)
         {
             SkipArray(t,1);

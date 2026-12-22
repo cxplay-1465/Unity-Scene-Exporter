@@ -14,6 +14,10 @@ internal sealed class AssetFile : IDisposable
 {
     readonly BinaryReader reader;
     public bool Unity2019 => Version.StartsWith("2019.",StringComparison.Ordinal);
+    public static bool KnownLayout(string version) =>
+        version.StartsWith("2019.",StringComparison.Ordinal) ||
+        version.StartsWith("2022.3.",StringComparison.Ordinal) ||
+        version.StartsWith("6000.4.",StringComparison.Ordinal);
     public int MaterialsOffset => Unity2019 ? 64 : Unity6 ? 80 : 68;
     public bool Unity6 => Version.StartsWith("6000.4.",StringComparison.Ordinal);
     public string FilePath { get; }
@@ -21,26 +25,38 @@ internal sealed class AssetFile : IDisposable
     public Dictionary<long, Entry> Entries { get; } = new();
     public List<string> External { get; } = new();
 
+    public static string ReadVersion(string path)
+    {
+        using var input=new BinaryReader(File.OpenRead(path));
+        return ReadHeader(input).Version;
+    }
+
+    static (uint Format,long Start,string Version) ReadHeader(BinaryReader reader)
+    {
+        reader.ReadUInt32();
+        reader.ReadUInt32();
+        uint format = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
+        long start = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
+        if (format < 17 || format > 22 || reader.ReadByte() != 0)
+            throw new InvalidDataException("Supported serialized file formats: 17–22, little endian.");
+        reader.BaseStream.Position += 3;
+        if (format >= 22)
+        {
+            reader.BaseStream.Position += 12;
+            start = BinaryPrimitives.ReverseEndianness(reader.ReadInt64());
+            reader.BaseStream.Position += 8;
+        }
+        return (format,start,CString(reader));
+    }
+
     public AssetFile(string path)
     {
         FilePath = path;
         reader = new BinaryReader(File.OpenRead(path));
         try
         {
-            reader.ReadUInt32();
-            reader.ReadUInt32();
-            uint format = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
-            long start = BinaryPrimitives.ReverseEndianness(reader.ReadUInt32());
-            if (format < 17 || format > 22 || reader.ReadByte() != 0)
-                throw new InvalidDataException("Supported serialized file formats: 17–22, little endian.");
-            reader.BaseStream.Position += 3;
-            if (format >= 22)
-            {
-                reader.BaseStream.Position += 12;
-                start = BinaryPrimitives.ReverseEndianness(reader.ReadInt64());
-                reader.BaseStream.Position += 8;
-            }
-            Version = CString(reader);
+            var (format,start,version)=ReadHeader(reader);
+            Version=version;
             reader.ReadInt32();
             bool trees = reader.ReadBoolean();
             var types = new int[Count(reader)];
@@ -242,11 +258,10 @@ internal sealed class SceneData
         }
     }
 
-    public static SceneData Load(string path,SceneCache? cache=null,long? prefab=null)
+    public static SceneData Load(string path,SceneCache? cache=null,long? prefab=null,Action<string>? reportVersion=null)
     {
         using var file = new AssetFile(path);
-        if (!file.Unity2019 && !file.Unity6 && !file.Version.StartsWith("2022.3.", StringComparison.Ordinal))
-            throw new NotSupportedException($"Object layouts currently target Unity 2019.x, 2022.3 and 6000.4. Scene version: {file.Version}.");
+        reportVersion?.Invoke(file.Version);
         var result = new SceneData { Version = file.Version };
         using var resources = new Resources(Path.GetDirectoryName(path)!,file,cache);
         var only=prefab.HasValue?new PrefabIndex(file).Tree(prefab.Value):null;

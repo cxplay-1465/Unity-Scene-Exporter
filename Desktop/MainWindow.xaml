@@ -1,7 +1,7 @@
 <Window x:Class="UnitySceneExporter.MainWindow"
  xmlns:local="clr-namespace:UnitySceneExporter" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Unity Scene Exporter   ·   1.7.0 preview 5" Width="1400" Height="860" MinWidth="960" MinHeight="560"
+ Title="Unity Scene Exporter   ·   1.7.0 preview 6" Width="1400" Height="860" MinWidth="960" MinHeight="560"
  Background="{DynamicResource CanvasColor}" Foreground="{DynamicResource Ink}" FontFamily="Segoe UI" FontSize="12.5" WindowStartupLocation="CenterScreen">
  <Window.Resources>
   <Style TargetType="Button">
@@ -97,6 +97,13 @@
     <Button x:Name="Browse" Click="Choose" Content="{DynamicResource OpenData}" ToolTip="{DynamicResource UI11}" Background="#096CCA" Foreground="White" Margin="0,2,9,5"/>
     <StackPanel Orientation="Horizontal" x:Name="Tabs"><Button Style="{StaticResource Tab}" Tag="Home" Uid="&#xE80F;" Content="{DynamicResource NavHome}" Click="Navigate"/><Button Style="{StaticResource Tab}" Tag="Scene" Uid="&#xE809;" Content="{DynamicResource NavScene}" Click="Navigate"/><Button Style="{StaticResource Tab}" Tag="Assets" Uid="&#xECA5;" Content="{DynamicResource NavAssets}" Click="Navigate"/><Button Style="{StaticResource Tab}" Tag="Global" Uid="&#xE8F1;" Content="{DynamicResource NavGlobal}" Click="Navigate"/><Button Style="{StaticResource Tab}" Tag="Export" Uid="&#xE898;" Content="{DynamicResource NavExport}" Click="Navigate"/></StackPanel>
     <TextBlock x:Name="Game" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" Foreground="{DynamicResource Secondary}" Margin="12,0" VerticalAlignment="Center"/>
+   </DockPanel>
+  </Border>
+  <Border DockPanel.Dock="Top" x:Name="VersionBanner" Background="#493619" Padding="12,3" Visibility="Collapsed">
+   <DockPanel>
+    <Button DockPanel.Dock="Right" x:Name="DismissVersion" Content="✕" Padding="9,3" Click="HideVersionWarning"/>
+    <TextBlock Text="⚠" Foreground="#FFD580" FontSize="17" VerticalAlignment="Center" Margin="0,0,10,0"/>
+    <TextBlock x:Name="VersionMessage" Foreground="#FFE2A9" TextWrapping="Wrap" VerticalAlignment="Center"/>
    </DockPanel>
   </Border>
   <DockPanel DockPanel.Dock="Bottom" x:Name="StatusBar" Background="{DynamicResource BarColor}" LastChildFill="True">

@@ -200,6 +200,36 @@ public partial class MainWindow : Window
         }
     }
 
+    readonly HashSet<string> warnedVersions=new();
+
+    void HideVersionWarning(object sender,RoutedEventArgs e)=>VersionBanner.Visibility=Visibility.Collapsed;
+
+    void WarnVersion(string version)
+    {
+        if(AssetFile.KnownLayout(version) || !warnedVersions.Add(version)) return;
+        string label=string.IsNullOrWhiteSpace(version)?"Unity":"Unity "+version;
+        VersionMessage.Text=Ui.English
+            ? $"{label} · Untested version. Loading in experimental mode. Some objects may be missing or displayed incorrectly."
+            : $"{label} · Эта версия не протестирована. Открываем в экспериментальном режиме. Некоторые объекты могут отсутствовать или отображаться неверно.";
+        DismissVersion.ToolTip=Ui.English?"Dismiss for this game":"Скрыть до следующего открытия игры";
+        VersionBanner.Visibility=Visibility.Visible;
+    }
+
+    void CheckGameVersion(string path,string? level)
+    {
+        warnedVersions.Clear();
+        VersionBanner.Visibility=Visibility.Collapsed;
+        var files=new[]{Path.Combine(path,"globalgamemanagers"),level==null?null:Path.Combine(path,level)}
+            .Concat(Directory.EnumerateFiles(path,"*.assets"));
+        foreach(var file in files)
+        {
+            if(file==null || !File.Exists(file)) continue;
+            try { WarnVersion(AssetFile.ReadVersion(file)); return; }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            { System.Diagnostics.Debug.WriteLine(ex.Message); }
+        }
+    }
+
     void Open(string path,bool globalOnly=false)
     {
         try
@@ -210,6 +240,7 @@ public partial class MainWindow : Window
                 throw new InvalidDataException(Ui.English?"No levels or assets found.":"Нет уровней или файлов .assets.");
             Go("Scene");
             Additive.IsChecked=false;
+            CheckGameVersion(path,names.FirstOrDefault());
             var titles=SceneNames(path);
             ResetGlobal();
             folder=path;
@@ -273,7 +304,8 @@ public partial class MainWindow : Window
             Details.Children.Clear();
             Search.Clear();
             if(!append) Ui.ClearHints();
-            var data=await Task.Run(()=>SceneData.Load(prefab?.File??Path.Combine(folder,level.File),sceneCache,prefab?.Id));
+            var data=await Task.Run(()=>SceneData.Load(prefab?.File??Path.Combine(folder,level.File),sceneCache,prefab?.Id,
+                version=>Dispatcher.InvokeAsync(()=>WarnVersion(version))));
             if(View.IsDisposed) return;
             scene??=new SceneData { Version=data.Version };
             var container=new Node { Name=level.ToString(),World=Matrix4x4.Identity };
