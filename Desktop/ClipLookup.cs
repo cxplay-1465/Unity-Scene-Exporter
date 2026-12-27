@@ -43,9 +43,10 @@ public partial class MainWindow
     }
 
     // Read only the binding table. Blender validates the curve payload at export.
-    static (uint Path,uint Attribute)[] ReadBindings(BinaryReader r,Entry e)
+    static (uint Path,uint Attribute)[] ReadBindings(BinaryReader r,Entry e,out (uint Path,uint Channel)[] shapes)
     {
-        if(e.Size<1400 || e.Size>67108864) return [];
+        shapes=[];
+        if(e.Size<1400 || e.Size>MotionClip.MaxBytes) return [];
         var stream=r.BaseStream;
         stream.Position=e.Start;
         int length=r.ReadInt32();
@@ -63,6 +64,7 @@ public partial class MainWindow
         int count=r.ReadInt32();
         if(count<=0 || count>16384 || pos+4+28L*count>end) return [];
         var tracks=new List<(uint,uint)>();
+        var morphs=new HashSet<(uint,uint)>();
         for(int i=0;i<count;i++)
         {
             uint path=r.ReadUInt32(), attr=r.ReadUInt32();
@@ -70,9 +72,11 @@ public partial class MainWindow
             uint type=r.ReadUInt32();
             int custom=r.ReadByte();
             stream.Position+=3;
+            if(type==137 && custom==20) morphs.Add((path,attr));
             if(type==95 && custom==8 && attr is >=42 and <=136) tracks.Add((attr,95));
             if(type==4 && attr is 1 or 2 or 3 or 4) tracks.Add((path,attr));
         }
+        shapes=morphs.ToArray();
         return tracks.ToArray();
     }
 
@@ -82,8 +86,15 @@ public partial class MainWindow
         public Node[] Parts=>parts;
         readonly Dictionary<uint,Node?> paths=RigPaths(main);
         readonly HashSet<Node> joints=Joints(main);
+        // A shape channel name alone is not unique. Unity also binds it to a renderer path.
+        readonly HashSet<(uint Path,uint Channel)> channels=parts
+            .Where(n=>n.BindGeometry!=null)
+            .SelectMany(n=>n.ShapePaths.SelectMany(path=>n.BindGeometry!.Shapes
+                .Where(s=>s.Weight>0).Select(s=>(path,s.Channel)))).ToHashSet();
+        public int ShapeMatches(Hit clip)=>clip.Shapes.Count(channels.Contains);
         public int Total=>joints.Count;
-        public int Coverage(Hit clip)=>clip.Humanoid?joints.Count(j=>j.Human!=null):Total;
+        public int HumanBones=>joints.Count(j=>j.Human!=null);
+        public int Coverage(Hit clip)=>clip.Humanoid?HumanBones:Total;
         public (int Count,bool Rotation) Score(Hit clip)
         {
             if(clip.Bindings==null) return default;
@@ -186,6 +197,7 @@ public partial class MainWindow
     {
         Go("Global");
         SelectController();
+        TrackFilter.SelectedIndex=0;
         IncludePartial.IsChecked=false;
         RigOnly.IsChecked=true;
         FilterRig(sender,e);

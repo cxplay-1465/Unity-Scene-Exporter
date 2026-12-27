@@ -132,6 +132,7 @@ import struct
 import zlib
 from collections import defaultdict
 from bisect import bisect_right
+from array import array
 
 def unity_matrix(m):
     result = Matrix((m[:3], m[3:6], m[6:9])).transposed()
@@ -159,7 +160,7 @@ def paths_for(bones):
     return paths
 
 
-def bindings(file, entry, paths, primary, humans):
+def bindings(file, entry, paths, primary, humans, shape_targets):
     # Unity 2022.3 generic muscle clip, 28-byte GenericBinding records.
     base, size = entry["start"], entry["size"]
     file.seek(base)
@@ -180,13 +181,17 @@ def bindings(file, entry, paths, primary, humans):
     if not 0 < count <= 16384 or offset + 4 + 28 * count > size:
         return
     tracks, index = {}, 0
+    skeletal = False
     muscles = {}
     morphs = {}
     for path, attr, typ, custom in struct.iter_unpack("<II12xIB3x", file.read(28 * count)):
         width = {1:3, 2:4, 3:3, 4:3}.get(attr) if typ == 4 else 1
         if typ == 95 and custom == 8 and 42 <= attr <= 136:
+            skeletal = True
             muscles[attr] = index
-        if typ == 137 and custom == 20:
+        if typ == 4:
+            skeletal = True
+        if typ == 137 and custom == 20 and (path, attr) in shape_targets:
             morphs[path, attr] = index
         if not width:
             return
@@ -202,17 +207,25 @@ def bindings(file, entry, paths, primary, humans):
                 tracks.setdefault(key, {})[95] = (axes, spec)
     matched = primary.intersection(tracks)
     minimum = 2 if entry.get("allowPartial") else max(2, math.ceil(0.8 * len(primary)))
-    if len(matched) < minimum or not any(2 in tracks[k] or 4 in tracks[k] or 95 in tracks[k] for k in matched):
+    # Only explicit shape mode may take facial tracks from an incompatible rig.
+    # A standalone shape clip has no skeleton coverage requirement.
+    shapes_only = entry.get("shapesOnly") or not skeletal
+    if shapes_only:
+        if not morphs:
+            return
+        tracks.clear()
+    elif len(matched) < minimum or not any(2 in tracks[k] or 4 in tracks[k] or 95 in tracks[k] for k in matched):
         return
     file.seek(base)
     if entry.get("rotationsOnly"):
         for track in tracks.values():
             track.pop(1, None)
             track.pop(3, None)
-    return name, tracks, decode_curves(file.read(size), start, index), morphs
+    keep = set(morphs.values()) if shapes_only else None
+    return name, tracks, decode_curves(file.read(size), start, index, keep), morphs
 
 
-def decode_curves(data, start, channels):
+def decode_curves(data, start, channels, keep=None):
     # Streamed keys store a cubic polynomial per segment, followed by dense and constant curves.
     pos = start + 1328
     words = struct.unpack_from("<I", data, pos)[0]
@@ -230,24 +243,31 @@ def decode_curves(data, start, channels):
     first, last = struct.unpack_from("<ff", data, const_pos + constants * 4)
     if not 0 < last - first <= 600 or not 1 <= rate <= 240:
         raise ValueError("clip timing")
-    keys = defaultdict(list)
+    # Keep offsets into the serialized stream instead of millions of Python tuples.
+    keys = defaultdict(lambda: (array("f"), array("I")))
     while pos < end:
         time, count = struct.unpack_from("<fI", data, pos)
         pos += 8
         if count > streamed or pos + count * 20 > end:
             raise ValueError("streamed frame")
         for _ in range(count):
-            index, a, b, c, value = struct.unpack_from("<I4f", data, pos)
-            keys[index].append((time, a, b, c, value))
+            index = struct.unpack_from("<I", data, pos)[0]
+            if index >= streamed:
+                raise ValueError("streamed channel")
+            if keep is None or index in keep:
+                times, offsets = keys[index]
+                times.append(time)
+                offsets.append(pos + 4)
             pos += 20
 
     def sample(index, t):
         if index < streamed:
-            curve = keys[index]
-            k = max(0, bisect_right(curve, (t + 1e-6, math.inf)) - 1)
-            time, a, b, c, value = curve[k]
+            times, offsets = keys[index]
+            k = max(0, bisect_right(times, t + 1e-6) - 1)
+            time = times[k]
+            a, b, c, value = struct.unpack_from("<4f", data, offsets[k])
             dt = max(0, t - time)
-            if time < -1e20 or k == len(curve)-1 or not math.isfinite(c):
+            if time < -1e20 or k == len(times)-1 or not math.isfinite(c):
                 return value
             return ((a * dt + b) * dt + c) * dt + value
         index -= streamed
@@ -317,13 +337,14 @@ def write_actions(rig, names, bones, scene, rest, primary, native, parts):
         transforms[key] = left, correction, (p,q,s)
 
     controls = shape_controls(rig, parts)
+    targets = {(p, channel) for paths_, channel, _ in controls for p in paths_}
     animated_paths = set()
     baked = []
 
     def bake(title, tracks, timing=None, morphs=None):
         first,last,rate,sample = timing or (0,0,1,None)
         steps = round((last-first)*rate)
-        if steps * len(tracks) > 2000000:
+        if steps * (len(tracks) + len(morphs or {})) > 2000000:
             raise ValueError("clip too large")
         # Mirror MotionClip.ChooseOrder using the same samples and scene rotations.
         gain = 0.0
@@ -431,7 +452,7 @@ def write_actions(rig, names, bones, scene, rest, primary, native, parts):
         with open(path, "rb") as file:
             for entry in entries:
                 try:
-                    clip = bindings(file, entry, paths, primary, humans)
+                    clip = bindings(file, entry, paths, primary, humans, targets)
                     if clip:
                         bake(*clip)
                         exported.add((path, entry["start"]))

@@ -46,6 +46,7 @@ internal sealed partial class SceneView
     }
 
     public bool HasMotion=>animated.Count!=0;
+    public bool IsAnimating(Node owner)=>animated.ContainsKey(owner);
     public void Seek(float t)
     {
         MakeCurrent();
@@ -135,18 +136,26 @@ public partial class MainWindow
             if(request!=motionRequest || selected!=owner || !ReferenceEquals(Results.SelectedItem,hit) || page!="Global") return;
             var group=Character();
             if(group==null) return;
+            if(source.ShapesOnly && group.ShapeMatches(hit)==0)
+                throw new InvalidOperationException(Ui.English?"No matching shape channels":"Нет совпадений Blend Shapes");
             clip.ChooseOrder(RigPaths(group.Parts));
+            int shapeCount=0;
             foreach(var n in group.Parts.Where(n=>n.BindGeometry!=null))
             {
                 var paths=RigPaths(n);
-                View.BeginMotion(n,new MotionClip.Pose(clip,n,paths));
+                var pose=new MotionClip.Pose(clip,n,paths);
+                View.BeginMotion(n,pose);
+                if(View.IsAnimating(n)) shapeCount+=pose.ShapeCount;
             }
+            if(source.ShapesOnly && shapeCount==0)
+                throw new InvalidOperationException(Ui.English?"The matching mesh is not available in the viewport.":"Меш с подходящими формами недоступен в окне просмотра.");
             if(!View.HasMotion) throw new InvalidOperationException(Ui.English?"No compatible visible mesh":"Нет совместимого меша для просмотра");
             View.SoloMotion(SoloToggle.IsChecked==true,owner);
             motion=clip;
             Go("Scene");
             Timeline.Visibility=Visibility.Visible;
-            MotionTitle.Text=hit.Name+(source.RotationsOnly?" · ↻":"");
+            MotionTitle.Text=hit.Name+(source.ShapesOnly?$" · Blend Shapes ({shapeCount})":source.RotationsOnly?" · ↻":"");
+            MotionTitle.ToolTip=MotionTitle.Text;
             SeekBar.Maximum=clip.Duration;
             SeekBar.Value=0;
             View.ShowBones=BonesToggle.IsChecked==true;

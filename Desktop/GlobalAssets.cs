@@ -23,18 +23,23 @@ public partial class MainWindow
         public string Name { get; }=name;
         public (uint Path,uint Attribute)[]? Bindings;
         public HashSet<(string File,long Id)>? ControllerRefs;
-        public int Matched,Total;
+        public (uint Path,uint Channel)[] Shapes=[];
+        public int Matched,Total,MatchedShapes;
         public bool Rotates;
         bool? humanoid;
         public bool Humanoid=>humanoid??=Bindings?.Any(x=>x.Attribute==95)==true;
         public bool Compatible=>Rotates && Matched>=2 && Matched*5>=Total*4;
-        public string Caption=>Candidate?(Ui.English?"Prefab · name match":"Префаб · по имени"):Director!=null?$"{Director.Type} · {Director.Links.Length}":(Humanoid?"Humanoid β · ":"")+(Total==0?Kind:
+        public int? AvatarBones;
+        string ShapeLabel=>Total>0?$"Blend Shapes {MatchedShapes}/{Shapes.Length}":$"Blend Shapes · {Shapes.Length}";
+        public string Caption=>Shapes.Length==0?Summary:
+            (Bindings is not {Length:>0} || Total==0?ShapeLabel:ShapeLabel+" · "+Summary);
+        string Summary=>AvatarBones is >0?$"Humanoid β · {AvatarBones}":Candidate?(Ui.English?"Prefab · name match":"Префаб · по имени"):Director!=null?$"{Director.Type} · {Director.Links.Length}":(Humanoid?"Humanoid β · ":"")+(Total==0?Kind:
             Bindings is not {Length:>0} ? (Ui.English?"Unsupported":"Нет поддержки"):
             $"{(Compatible?"":"⚠ ")}{100*Matched/Total}% · {Matched}/{Total}");
         public DirectorInfo? Director;
         public bool Candidate;
         public long Renderer;
-        public string Hint=>Display+"\n"+Kind+" · "+Source;
+        public string Hint=>Display+"\n"+Kind+" · "+Source+(Kind=="AnimationClip"?"\n"+Caption:"");
         public string Badge=>Kind switch {
             "PlayableDirector"=>"▤","AudioClip"=>"♫","AnimationClip"=>"▶","Avatar"=>"♙","Prefab"=>"◇",
             "AnimatorController"=>"↔","SkinnedMesh"=>"◇","Mesh"=>"⬡","Material"=>"●",_=>"▧"};
@@ -54,11 +59,13 @@ public partial class MainWindow
     }
     static AnimationSource SourceFor(Hit hit)=>new(hit.File,hit.Entry.Start,hit.Entry.Size,Name:hit.Name);
     AnimationSource CurrentSource(Hit hit)=>SourceFor(hit) with {
-        RotationsOnly=RotationOnly.IsChecked==true,
+        ShapesOnly=ShapesOnly.IsChecked==true,
+        RotationsOnly=ShapesOnly.IsChecked!=true && RotationOnly.IsChecked==true,
         AllowPartial=RigOnly.IsChecked==true && IncludePartial.IsChecked==true && hit.Rotates && hit.Matched>=2 && !hit.Compatible
     };
     void ChangeRotationMode(object sender,RoutedEventArgs e)
     {
+        RotationOnly.IsEnabled=ShapesOnly.IsChecked!=true;
         if(Results.SelectedItem is Hit hit && chosenClips.ContainsKey(SourceFor(hit)))
         {
             chosenClips[SourceFor(hit)]=CurrentSource(hit);
@@ -74,7 +81,7 @@ public partial class MainWindow
     {
         ClipReset.Visibility=chosenClips.Count==0?Visibility.Collapsed:Visibility.Visible;
         ClipReset.Content=(Ui.English?"Clear clip filter":"Сбросить выбор клипов")+$" ({chosenClips.Count})";
-        ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.ContainsKey(SourceFor(h))).Select(h=>h.Name+(chosenClips[SourceFor(h)].RotationsOnly?" · ↻":"")));
+        ClipReset.ToolTip=library==null?null:string.Join("\n",library.Where(h=>h.Kind=="AnimationClip" && chosenClips.ContainsKey(SourceFor(h))).Select(h=>h.Name+(chosenClips[SourceFor(h)].ShapesOnly?" · Blend Shapes":chosenClips[SourceFor(h)].RotationsOnly?" · ↻":"")));
         ClipSummary.Text=chosenClips.Count==0?"":(Ui.English?"Game library · selected clips":"Вся игра · выбрано клипов")+$" · {chosenClips.Count}";
         if(Results.SelectedItem is Hit {Kind:"AnimationClip"} hit)
             SaveResource.Content=chosenClips.ContainsKey(SourceFor(hit))?
@@ -92,6 +99,7 @@ public partial class MainWindow
         scanning=null;
         library=null;
         ControllerFilter.ItemsSource=null;
+        TrackFilter.SelectedIndex=0;
         IncludePartial.IsChecked=false;
         GlobalType.SelectedIndex=0;
         Results.ItemsSource=null;
@@ -149,9 +157,20 @@ public partial class MainWindow
                     int length=entry.Size>=4?reader.ReadInt32():-1;
                     if(length<0 || length>65536 || length+4>entry.Size) { errors++; continue; }
                     var name=System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length));
-                    list.Add(new(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name)
-                        { Bindings=entry.Type==74?ReadBindings(reader,entry):null,
-                          ControllerRefs=entry.Type==91?ControllerClips(owner,entry):null });
+                    var hit=new Hit(path,id,entry,kind,name.Length==0?$"{kind} #{id}":name);
+                    if(entry.Type==74) hit.Bindings=ReadBindings(reader,entry,out hit.Shapes);
+                    if(entry.Type==91) hit.ControllerRefs=ControllerClips(owner,entry);
+                    if(entry.Type==90)
+                    {
+                        try
+                        {
+                            using var avatar=owner.Object(entry);
+                            hit.AvatarBones=HumanJoint.Read(avatar).Count;
+                        }
+                        catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
+                        { errors++; }
+                    }
+                    list.Add(hit);
                 }
                 foreach(var candidate in candidates.Values) candidate.Candidate=true;
             }
@@ -195,16 +214,22 @@ public partial class MainWindow
         var refs=clips?(ControllerFilter.SelectedItem as ControllerOption)?.Clips:null;
         foreach(var h in library.Where(h=>h.Kind=="AnimationClip"))
         {
+            h.MatchedShapes=rig?.ShapeMatches(h)??0;
             h.Total=rig?.Coverage(h)??0;
             (h.Matched,h.Rotates)=rig?.Score(h)??default;
         }
         var q=Query.Text.Trim();
         var rows=library.Where(h=>(GlobalType.SelectedIndex==0 || h.Kind==kind || (kind=="PlayableDirector" && h.Candidate)) &&
-            (!filter || (rig!=null && (h.Compatible || IncludePartial.IsChecked==true))) &&
+            (!clips || TrackFilter.SelectedIndex switch {
+                1=>h.Shapes.Length>0 && (!filter || h.MatchedShapes>0),
+                2=>h.Humanoid,
+                3=>!h.Humanoid && h.Bindings is {Length:>0},
+                _=>true }) &&
+            (!filter || (rig!=null && (h.Compatible || h.MatchedShapes>0 || IncludePartial.IsChecked==true))) &&
             (refs==null || refs.Contains((Path.GetFileName(h.File).ToUpperInvariant(),h.Id))) &&
             (Ui.MatchName(h.Name,q) || h.Director?.Matches(q)==true || Path.GetFileName(h.File).Contains(q,StringComparison.OrdinalIgnoreCase))).ToArray();
         if(kind=="PlayableDirector") rows=rows.OrderBy(h=>h.Candidate).ToArray();
-        if(filter && clips) rows=rows.OrderByDescending(h=>h.Matched).ToArray();
+        if(filter && clips) rows=rows.OrderByDescending(h=>TrackFilter.SelectedIndex==1?h.MatchedShapes:h.Matched).ToArray();
         Results.ItemsSource=rows;
         ScheduleGlobalTiles();
         if(filter && rig==null) { IndexStatus.Text=Ui.English?"Select a rigged mesh or its parent in Scene.":"Выберите меш с ригом или его родителя в Scene."; return; }
@@ -215,6 +240,12 @@ public partial class MainWindow
             IndexStatus.Text+=$" · PlayableDirector {rows.Length-possible} · "+(Ui.English?"By name ":"По имени ")+possible;
         }
         if(rig!=null) IndexStatus.Text+=$" · {rig.Main.Name}";
+        if(clips && TrackFilter.SelectedIndex==2 && rows.Length==0)
+            IndexStatus.Text+=!library.Any(h=>h.Humanoid)
+                ?(Ui.English?" · No muscle tracks detected":" · Мышечные дорожки не обнаружены")
+                :filter && rig?.HumanBones==0
+                    ?(Ui.English?" · No Avatar mapping on this rig":" · У рига нет привязки Avatar")
+                    :(Ui.English?" · Check controller and search filters":" · Проверьте контроллер и фильтры");
     }
 
     static object? ReadHit(Hit hit)
@@ -272,6 +303,9 @@ public partial class MainWindow
         RotationOnly.Visibility=Watch.Visibility=SaveResource.Visibility=Listen.Visibility=Visibility.Collapsed;
         ResourceInfo.Text="";
         RotationOnly.IsChecked=false;
+        RotationOnly.IsEnabled=true;
+        ShapesOnly.Visibility=Visibility.Collapsed;
+        ShapesOnly.IsChecked=false;
         InfoScroll.ScrollToTop();
         if(Results.SelectedItem is not Hit hit) return;
         ResourceInfo.Text=hit.Display+"\n"+hit.Source;
@@ -295,10 +329,22 @@ public partial class MainWindow
             {
                 var match=group.Score(hit);
                 var total=group.Coverage(hit);
-                if(match.Rotation && match.Count>=2 && (match.Count*5>=total*4 ||
-                    (RigOnly.IsChecked==true && IncludePartial.IsChecked==true)))
-                    Watch.Visibility=Visibility.Visible;
-                ResourceInfo.Text+=$"\n{group.Main.Name} · {match.Count}/{total}";
+                bool bones=match.Rotation && match.Count>=2 && (match.Count*5>=total*4 ||
+                    (RigOnly.IsChecked==true && IncludePartial.IsChecked==true));
+                int matchedShapes=group.ShapeMatches(hit);
+                if(bones || matchedShapes>0) Watch.Visibility=Visibility.Visible;
+                chosenClips.TryGetValue(SourceFor(hit),out var mode);
+                if(matchedShapes>0)
+                {
+                    ShapesOnly.Visibility=Visibility.Visible;
+                    ShapesOnly.IsEnabled=bones;
+                    ShapesOnly.IsChecked=!bones || mode?.ShapesOnly==true;
+                }
+                ResourceInfo.Text+="\n"+group.Main.Name;
+                if(hit.Humanoid && total==0)
+                    ResourceInfo.Text+=Ui.English?" · No mapped Avatar joints":" · Нет привязанных костей Avatar";
+                else if(hit.Bindings is {Length:>0}) ResourceInfo.Text+=$" · {match.Count}/{total}";
+                if(hit.Shapes.Length>0) ResourceInfo.Text+=$"\nBlend Shapes · {matchedShapes}/{hit.Shapes.Length}";
                 if(group.Main.NativeClips is { Length: >0 } native)
                 {
                     bool linked=native.Contains(Path.GetFileName(hit.File).ToUpperInvariant()+"#"+hit.Id);
@@ -306,12 +352,13 @@ public partial class MainWindow
                         ? (Ui.English?"\nReferenced by this rig's controller.":"\nКлип найден в контроллере этого рига.")
                         : (Ui.English?"\nOutside this rig's controller. Even a full bone match can produce a distorted pose.":"\nКлипа нет в контроллере этого рига. Даже при совпадении всех костей поза может исказиться.");
                 }
-                RotationOnly.Visibility=Watch.Visibility;
-                RotationOnly.IsChecked=chosenClips.TryGetValue(SourceFor(hit),out var mode)
-                    ? mode.RotationsOnly : Watch.Visibility==Visibility.Visible && match.Count*5<total*4;
-                if(match.Count<total)
+                RotationOnly.Visibility=bones && !hit.Humanoid?Visibility.Visible:Visibility.Collapsed;
+                RotationOnly.IsEnabled=ShapesOnly.IsChecked!=true;
+                RotationOnly.IsChecked=mode?.RotationsOnly??(bones && !hit.Humanoid && match.Count*5<total*4);
+                if(hit.Bindings is {Length:>0} && match.Count<total)
                     ResourceInfo.Text+=Ui.English?"\nPartial bone match. Check the controller before export.":"\nЧасть костей не совпала. Проверьте контроллер перед экспортом.";
             }
+            else if(hit.Shapes.Length>0) ResourceInfo.Text+=$"\nBlend Shapes · {hit.Shapes.Length}";
             if(hit.Humanoid) ResourceInfo.Text+=Ui.English?"\nExperimental Humanoid · Avatar required · no IK or root motion":"\nHumanoid β · нужен Avatar · без IK и движения корня";
             var key=(Path.GetFileName(hit.File).ToUpperInvariant(),hit.Id);
             var controllers=ControllerFilter.Items.OfType<ControllerOption>()
@@ -327,7 +374,15 @@ public partial class MainWindow
             ResourceInfo.Text+=(Ui.English?"\nClip references: ":"\nСсылок на клипы: ")+hit.ControllerRefs?.Count;
             return;
         }
-        if(hit.Kind=="Avatar") return;
+        if(hit.Kind=="Avatar")
+        {
+            ResourceInfo.Text+="\n"+(hit.AvatarBones switch {
+                null=>Ui.English?"Unrecognized Avatar layout":"Не удалось прочитать структуру Avatar",
+                0=>Ui.English?"No Humanoid joint mappings detected":"Привязки костей Humanoid не найдены",
+                _=>Ui.English?$"Humanoid β · {hit.AvatarBones} mapped joints":$"Humanoid β · костей с привязкой {hit.AvatarBones}"
+            });
+            return;
+        }
         try
         {
             var (value,image)=await Task.Run(()=>{

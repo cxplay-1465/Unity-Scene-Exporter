@@ -1,5 +1,17 @@
 # Development
 
+## 1.7.0-preview.8 · Facial animation
+
+- Filter AnimationClips by Blend Shapes, Generic or Humanoid β. Clip tiles show the number of matching shape channels across the rig. The Avatar inspector reports mapped Humanoid joints. Muscle playback remains experimental and has only been verified with synthetic muscle tracks.
+- Preview and export shape clips without skeletal tracks. For mixed clips, choose **Blend Shapes only** to leave the body still. The export queue remembers this setting per clip. Matching checks both the renderer path and the shape channel.
+- Raise the clip size limit from 64 to 256 MiB so long clips such as Henry_Intro can be found. Skip unrelated streamed keys in shape-only mode. Check isolated and combined tracks by reopening BLEND and importing FBX.
+
+## 1.7.0-preview.8 · Мимика
+
+- В списке AnimationClip появились фильтры Blend Shapes, Generic и Humanoid β. Плитки показывают число совпавших каналов мимики по всему ригу. В свойствах Avatar видно, сколько костей удалось сопоставить. Мышечные дорожки Humanoid пока проверены только на тестовых данных.
+- Можно просматривать и экспортировать мимику без скелетных дорожек. В смешанном клипе режим «Только Blend Shapes» оставляет тело неподвижным. Очередь сохраняет режим для каждого клипа. При подборе проверяются и путь до меша, и идентификатор формы.
+- Лимит размера клипа увеличен с 64 до 256 МиБ. Теперь поиск находит длинные клипы, включая Henry_Intro. При чтении одной мимики пропускаются лишние ключи потоковых дорожек. Добавлена проверка отдельных и совмещённых дорожек при открытии BLEND и импорте FBX.
+
 ## 1.7.0-preview.7 · Loading fixes
 
 - Failed level loads now identify the file and clear the failed selection so the same level can be retried immediately. The scanner reports common file and format errors with exit code 1.

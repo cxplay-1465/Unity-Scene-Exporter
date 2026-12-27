@@ -541,7 +541,11 @@ public partial class MainWindow : Window
             if(light.Kind==LightKind.Spot) Label((Ui.English?$"Cone {light.InnerAngle:G4}° – {light.Angle:G4}°":$"Конус {light.InnerAngle:G4}° – {light.Angle:G4}°"));
         }
         if (node.Components.Contains(137))
+        {
+            int mapped=Joints(node).Count(b=>b.Human!=null);
+            if(mapped>0) Label(Ui.English?$"Humanoid β · {mapped} mapped joints":$"Humanoid β · костей с привязкой {mapped}");
             Label((Ui.English?$"Skinned mesh · bones {node.Bones.Length} · rig bones {node.Skeleton.Length}":$"Skinned mesh · костей {node.Bones.Length} · доступно для рига {node.Skeleton.Length}"));
+        }
         if (node.Components.Contains(82))
         {
             Section("AudioSource");

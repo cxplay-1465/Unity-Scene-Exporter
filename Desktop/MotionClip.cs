@@ -8,6 +8,7 @@ namespace UnitySceneExporter;
 
 internal sealed class MotionClip
 {
+    internal const int MaxBytes=256*1024*1024;
     readonly record struct Key(float Time,float A,float B,float C,float Value);
     readonly record struct Track(uint Path,int Attribute,int First);
     readonly List<Track> tracks=[];
@@ -22,9 +23,10 @@ internal sealed class MotionClip
     // Same serialized Generic clip layout and channel order as the Blender exporter.
     public MotionClip(AnimationSource source)
     {
-        if(source.Size is <1400 or >67108864) throw new InvalidDataException();
+        if(source.Size is <1400 or >MaxBytes) throw new InvalidDataException();
         using var stream=File.OpenRead(source.Path);
         stream.Position=source.Start;
+        if(source.Size>stream.Length-stream.Position) throw new EndOfStreamException();
         using var r=new BinaryReader(new MemoryStream(new BinaryReader(stream).ReadBytes((int)source.Size)));
         AssetFile.String(r);
         var s=r.BaseStream;
@@ -42,10 +44,10 @@ internal sealed class MotionClip
             int type=r.ReadInt32();
             int custom=r.ReadByte();
             s.Position+=3;
-            if(type==95 && custom==8 && attr is >=42 and <=136) muscles[attr]=channels;
+            if(!source.ShapesOnly && type==95 && custom==8 && attr is >=42 and <=136) muscles[attr]=channels;
             if(type==4 && attr is <1 or >4) throw new NotSupportedException();
             if(type==137 && custom==20) morphs[(path,(uint)attr)]=channels;
-            if(type==4 && (!source.RotationsOnly || attr is 2 or 4)) tracks.Add(new(path,attr,channels));
+            if(!source.ShapesOnly && type==4 && (!source.RotationsOnly || attr is 2 or 4)) tracks.Add(new(path,attr,channels));
             channels+=type!=4?1:attr==2?4:3;
         }
         s.Position=start+1328;
@@ -77,6 +79,7 @@ internal sealed class MotionClip
         Duration=r.ReadSingle()-first;
         if(!(Rate>=1 && Rate<=240 && Duration>0 && Duration<=600) || (width>0 && frames==0))
             throw new InvalidDataException();
+        var keep=source.ShapesOnly?morphs.Values.ToHashSet():null;
         s.Position=start+1332;
         while(s.Position<end)
         {
@@ -86,10 +89,12 @@ internal sealed class MotionClip
             for(int j=0;j<keys;j++)
             {
                 int index=AssetFile.Count(r,curves.Length-1);
+                if(keep!=null && !keep.Contains(index)) { s.Position+=16; continue; }
                 curves[index].Add(new(t,r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle()));
             }
         }
-        if(curves.Any(c=>c.Count==0)) throw new InvalidDataException();
+        for(int i=0;i<curves.Length;i++)
+            if(curves[i].Count==0 && (keep==null || keep.Contains(i))) throw new InvalidDataException();
     }
 
     float Sample(int index,float time)

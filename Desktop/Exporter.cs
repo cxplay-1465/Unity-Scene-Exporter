@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 
 namespace UnitySceneExporter;
 
-internal sealed record AnimationSource(string Path,long Start,uint Size,bool RotationsOnly=false,bool AllowPartial=false,string? Name=null);
+internal sealed record AnimationSource(string Path,long Start,uint Size,bool RotationsOnly=false,bool AllowPartial=false,string? Name=null,bool ShapesOnly=false);
 internal sealed record UnrealOptions(bool Prefixes,bool Hull,bool LightUV);
 internal static class Exporter
 {
@@ -160,7 +160,7 @@ internal static class Exporter
             catch(Exception e) when(e is IOException or InvalidDataException or NotSupportedException) { continue; }
             using(asset)
                 foreach(var (id,e) in asset.Entries)
-                    if(e.Type==74 && e.Size is >1400 and <=67108864)
+                    if(e.Type==74 && e.Size is >=1400 and <=MotionClip.MaxBytes)
                         yield return new {path,e.Start,e.Size,key=Path.GetFileName(path).ToUpperInvariant()+"#"+id};
         }
     }

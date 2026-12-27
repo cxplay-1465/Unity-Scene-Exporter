@@ -45,6 +45,9 @@ internal static class Ui
         resources["Kind3"]=English?"Textures":"Текстуры";
         resources["Kind4"]=English?"Audio":"Аудио";
         resources["Kind5"]=English?"Lights":"Свет";
+        resources["AllTracksLabel"]=English?"All tracks":"Все дорожки";
+        resources["ShapesOnlyLabel"]=English?"Blend Shapes only":"Только Blend Shapes";
+        resources["ShapesOnlyTip"]=English?"Preview and export matching shape weights. Keep the skeleton in its scene pose.":"Просмотр и экспорт совпавших весов форм. Скелет остаётся в позе сцены.";
         resources["RotationLabel"]=English?"Rotations only · keep bone lengths":"Только вращения · сохранить длину костей";
         resources["PreviewSizeLabel"]=English?"Scene texture previews · reload without Add to apply":"Текстуры сцены · переоткройте уровень без добавления";
         resources["PartialLabel"]=English?"Show potentially incompatible clips":"Показать потенциально несовместимые";
